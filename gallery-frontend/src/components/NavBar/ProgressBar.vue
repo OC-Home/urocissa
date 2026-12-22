@@ -1,9 +1,22 @@
+<script setup lang="ts">
+import { IsolationId } from '@type/types'
+import { usePrefetchStore } from '@/store/prefetchStore'
+import { useInitializedStore } from '@/store/initializedStore'
+
+const props = defineProps<{
+  isolationId: IsolationId
+}>()
+
+const prefetchStore = usePrefetchStore(props.isolationId)
+const initializedStore = useInitializedStore(props.isolationId)
+</script>
+
 <template>
   <v-toolbar flat height="2" class="no-select bg-surface">
     <v-progress-linear
       id="progress-bar"
       class="bg-surface"
-      v-if="!initializedStore.initialized"
+      v-if="prefetchStore.refreshing || (!initializedStore.initialized && !prefetchStore.loadFailed)"
       indeterminate
       color="primary"
       height="2"
@@ -14,13 +27,3 @@
     </v-progress-linear>
   </v-toolbar>
 </template>
-<script setup lang="ts">
-import { IsolationId } from '@type/types'
-import { useInitializedStore } from '@/store/initializedStore'
-
-const props = defineProps<{
-  isolationId: IsolationId
-}>()
-
-const initializedStore = useInitializedStore(props.isolationId)
-</script>

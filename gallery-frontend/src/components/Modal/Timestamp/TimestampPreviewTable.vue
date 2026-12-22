@@ -27,9 +27,9 @@ const emit = defineEmits<{
 }>()
 const { xs } = useDisplay()
 const headers = computed(() => [
-  { title: 'Filename', key: 'filename', sortable: true },
-  { title: xs.value ? 'Original' : 'Timestamp', key: 'timestamp', sortable: true },
-  { title: xs.value ? 'New' : 'New Timestamp', key: 'newTimestamp', sortable: false }
+  { title: '文件名', key: 'filename', sortable: true },
+  { title: xs.value ? '原时间' : '原始时间', key: 'timestamp', sortable: true },
+  { title: xs.value ? '新时间' : '修改后时间', key: 'newTimestamp', sortable: false }
 ])
 const page = computed(() => props.data?.page ?? 0)
 const last = computed(() => Math.max(0, Math.ceil((props.data?.total ?? 0) / TIMESTAMP_PAGE_SIZE) - 1))
@@ -91,7 +91,7 @@ function rowProps({ item }: { item: TimestampRow & { index: number } }) {
       fixed-header
       height="400"
       must-sort
-      no-data-text="No selected items."
+      no-data-text="尚未选择项目"
       @update:sort-by="changeSort"
     >
       <template #[`item.filename`]="{ item }">
@@ -112,10 +112,10 @@ function rowProps({ item }: { item: TimestampRow & { index: number } }) {
           </v-sheet>
           <v-btn
             v-for="button in [
-              { icon: 'mdi-page-first', label: 'First page', to: 0 },
-              { icon: 'mdi-chevron-left', label: 'Previous page', to: page - 1 },
-              { icon: 'mdi-chevron-right', label: 'Next page', to: page + 1 },
-              { icon: 'mdi-page-last', label: 'Last page', to: last }
+              { icon: 'mdi-page-first', label: '首页', to: 0 },
+              { icon: 'mdi-chevron-left', label: '上一页', to: page - 1 },
+              { icon: 'mdi-chevron-right', label: '下一页', to: page + 1 },
+              { icon: 'mdi-page-last', label: '末页', to: last }
             ]"
             :key="button.icon"
             :icon="button.icon"

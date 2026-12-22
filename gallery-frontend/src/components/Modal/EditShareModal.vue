@@ -1,15 +1,3 @@
-<template>
-  <ShareModalBase
-    v-if="modalStore.showEditShareModal"
-    v-model="modalStore.showEditShareModal"
-    v-model:form-state="formState"
-    title="Edit Share Settings"
-    mode="edit"
-    :loading="loading"
-    @update="saveChanges"
-  />
-</template>
-
 <script setup lang="ts">
 import ShareModalBase from '@/components/Modal/ShareModalBase.vue'
 import { ShareFormData } from '@type/types'
@@ -95,7 +83,7 @@ const saveChanges = async (formData: ShareFormData) => {
         albumId: props.editShareData.albumId,
         share: updatedShare
       })
-      messageStore.success('Updated share settings successfully')
+      messageStore.success('分享设置已更新')
       modalStore.showEditShareModal = false
     })
   } catch (e) {
@@ -105,3 +93,15 @@ const saveChanges = async (formData: ShareFormData) => {
   }
 }
 </script>
+
+<template>
+  <ShareModalBase
+    v-if="modalStore.showEditShareModal"
+    v-model="modalStore.showEditShareModal"
+    v-model:form-state="formState"
+    title="编辑分享链接"
+    mode="edit"
+    :loading="loading"
+    @update="saveChanges"
+  />
+</template>

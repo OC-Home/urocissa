@@ -15,6 +15,7 @@ import '@mdi/font/css/materialdesignicons.css'
 
 // Importing Vuetify UI framework and configuration
 import { createVuetify } from 'vuetify'
+import { zhHans } from 'vuetify/locale'
 import colors from 'vuetify/util/colors'
 
 import * as components from 'vuetify/components'
@@ -39,6 +40,7 @@ await constStore.loadTheme()
 const vuetify = createVuetify({
   components,
   directives,
+  locale: { locale: 'zhHans', messages: { zhHans } },
   defaults: {
     global: {
       prependGap: 8

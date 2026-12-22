@@ -1,62 +1,3 @@
-<template>
-  <BaseModal
-    v-model="modelValue"
-    :title="title"
-    :width="mobile ? '100%' : 450"
-    :fullscreen="mobile"
-  >
-    <ShareSettingsForm v-model="formState" />
-
-    <template #actions>
-      <v-sheet
-        border
-        :color="showLinkDisplay ? 'grey-darken-4' : 'transparent'"
-        :style="{
-          borderColor: showLinkDisplay ? 'rgba(255,255,255,0.15)' : 'transparent !important',
-          transition: 'none !important'
-        }"
-        :class="[
-          'd-flex w-100',
-          mobile ? 'flex-column pa-2' : 'align-center pr-1',
-          showLinkDisplay && !mobile ? 'pl-4' : '',
-          !showLinkDisplay && !mobile ? 'justify-end pa-2' : ''
-        ]"
-        :height="mobile ? 'auto' : 54"
-      >
-        <div
-          v-if="showLinkDisplay && !mobile"
-          class="text-body-2 text-grey-lighten-1 text-truncate flex-grow-1 mr-3"
-          style="user-select: all"
-        >
-          {{ shareLink }}
-        </div>
-
-        <v-sheet
-          v-if="showLinkDisplay && mobile"
-          color="grey-darken-4"
-          class="pa-3 mb-2 rounded text-body-2 text-grey-lighten-1"
-          style="user-select: all; word-break: break-all"
-        >
-          {{ shareLink }}
-        </v-sheet>
-
-        <v-btn
-          color="primary"
-          variant="flat"
-          :width="mobile ? '100%' : 150"
-          height="44"
-          class="text-capitalize"
-          :loading="loading"
-          :disabled="!isFormValid"
-          @click="handleAction"
-        >
-          {{ buttonLabel }}
-        </v-btn>
-      </v-sheet>
-    </template>
-  </BaseModal>
-</template>
-
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
@@ -122,12 +63,12 @@ const hasChanges = computed(() => {
 
 const buttonLabel = computed(() => {
   if (props.mode === 'edit') {
-    return 'Save Changes'
+    return '保存更改'
   }
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  if (props.shareLink === null || props.shareLink === undefined || props.shareLink === '') return 'Create Link'
-  if (hasChanges.value) return 'Save Changes'
-  return copied.value ? 'Copied!' : 'Copy'
+  if (props.shareLink === null || props.shareLink === undefined || props.shareLink === '') return '创建链接'
+  if (hasChanges.value) return '保存更改'
+  return copied.value ? '已复制' : '复制链接'
 })
 
 const handleAction = async () => {
@@ -146,7 +87,7 @@ const handleAction = async () => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     if (props.shareLink !== null && props.shareLink !== undefined && props.shareLink !== '') {
       await copy(props.shareLink)
-      messageStore.success('Link copied to clipboard')
+      messageStore.success('分享链接已复制')
       emit('copy', props.shareLink)
     }
   }
@@ -158,3 +99,59 @@ defineExpose({
   }
 })
 </script>
+
+<template>
+  <BaseModal
+    v-model="modelValue"
+    :title="title"
+    :width="mobile ? '100%' : 450"
+    :fullscreen="mobile"
+  >
+    <ShareSettingsForm v-model="formState" />
+
+    <template #actions>
+      <v-sheet
+        :border="showLinkDisplay"
+        :color="showLinkDisplay ? 'surface-light' : 'transparent'"
+        :class="[
+          'd-flex w-100',
+          mobile ? 'flex-column pa-2' : 'align-center pr-1',
+          showLinkDisplay && !mobile ? 'pl-4' : '',
+          !showLinkDisplay && !mobile ? 'justify-end pa-2' : ''
+        ]"
+        :height="mobile ? 'auto' : 54"
+      >
+        <v-sheet
+          color="transparent"
+          v-if="showLinkDisplay && !mobile"
+          class="text-body-medium text-medium-emphasis text-truncate flex-grow-1 mr-3"
+          style="user-select: all"
+        >
+          {{ shareLink }}
+        </v-sheet>
+
+        <v-sheet
+          v-if="showLinkDisplay && mobile"
+          color="surface-light"
+          class="pa-3 mb-2 rounded text-body-medium text-medium-emphasis"
+          style="user-select: all; word-break: break-all"
+        >
+          {{ shareLink }}
+        </v-sheet>
+
+        <v-btn
+          color="primary"
+          variant="flat"
+          :width="mobile ? '100%' : 150"
+          height="44"
+          class="text-capitalize"
+          :loading="loading"
+          :disabled="!isFormValid"
+          @click="handleAction"
+        >
+          {{ buttonLabel }}
+        </v-btn>
+      </v-sheet>
+    </template>
+  </BaseModal>
+</template>

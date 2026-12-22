@@ -1,16 +1,3 @@
-<template>
-  <ShareModalBase
-    v-model="modalStore.showShareModal"
-    v-model:form-state="formState"
-    title="Share Settings"
-    mode="create"
-    :share-link="shareLink"
-    :loading="loading"
-    @create="createLink"
-    @update="updateLink"
-  />
-</template>
-
 <script setup lang="ts">
 import ShareModalBase from '@/components/Modal/ShareModalBase.vue'
 import { ShareFormData } from '@type/types'
@@ -76,10 +63,10 @@ const createLink = async (formData: ShareFormData) => {
 
     createdShareKey.value = result.data
     shareLink.value = `${window.location.origin}/share/${props.albumId}-${result.data}`
-    messageStore.success('Share link created successfully.')
+    messageStore.success('分享链接已创建。')
   } catch (e) {
     console.error(e)
-    messageStore.error('Failed to create share link.')
+    messageStore.error('创建分享链接失败。')
   } finally {
     loading.value = false
   }
@@ -108,7 +95,7 @@ const updateLink = async (formData: ShareFormData) => {
           exp: expirationTimestamp
         }
       })
-      messageStore.success('Share settings updated.')
+      messageStore.success('分享设置已更新。')
     })
   } catch (e) {
     console.error('Update failed', e)
@@ -117,3 +104,16 @@ const updateLink = async (formData: ShareFormData) => {
   }
 }
 </script>
+
+<template>
+  <ShareModalBase
+    v-model="modalStore.showShareModal"
+    v-model:form-state="formState"
+    title="分享设置"
+    mode="create"
+    :share-link="shareLink"
+    :loading="loading"
+    @create="createLink"
+    @update="updateLink"
+  />
+</template>

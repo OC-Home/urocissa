@@ -1,149 +1,5 @@
-<template>
-  <PageTemplate
-    preset="card"
-    :ready="albumStore.fetched"
-    width="wide"
-    :fill-height="true"
-    :card-class="['w-100', 'h-100', 'overflow-hidden']"
-  >
-    <template #overlay>
-      <EditShareModal
-        v-if="modalStore.showEditShareModal && currentEditShareData"
-        :edit-share-data="currentEditShareData"
-      />
-
-      <ShareDeleteConfirmModal
-        v-if="modalStore.showDeleteShareModal && currentDeleteShareData"
-        :delete-share-data="currentDeleteShareData"
-      />
-    </template>
-
-    <template #content>
-      <v-data-table
-        :headers="headers"
-        :items="tableItems"
-        :group-by="[{ key: 'albumId' }]"
-        item-value="url"
-        :items-per-page="-1"
-        :sort-by="[{ key: 'share.url', order: 'asc' }]"
-        class="h-100"
-      >
-        <!-- Description with tooltip -->
-        <template #[`item.share.description`]="{ item }">
-          <v-tooltip location="top" :open-on-click="true">
-            <template #activator="{ props }">
-              <span v-bind="props" class="text-truncate">
-                {{ item.share.description }}
-              </span>
-            </template>
-            <span>{{ item.share.description }}</span>
-          </v-tooltip>
-        </template>
-
-        <!-- Password -->
-        <template #[`item.share.password`]="{ item }">
-          <v-icon
-            :icon="item.share.password ? 'mdi-check' : 'mdi-close'"
-            :color="item.share.password ? 'success' : 'grey'"
-          />
-        </template>
-
-        <!-- Expiration -->
-        <template #[`item.share.exp`]="{ item }">
-          <span v-if="item.share.exp === 0">Never</span>
-          <span v-else-if="item.share.exp * 1000 < Date.now()" class="text-error">Expired</span>
-          <span v-else>{{ formatExpiration(item.share.exp) }}</span>
-        </template>
-
-        <!-- Allow Download -->
-        <template #[`item.share.showDownload`]="{ item }">
-          <v-icon
-            :icon="item.share.showDownload ? 'mdi-check' : 'mdi-close'"
-            :color="item.share.showDownload ? 'success' : 'grey'"
-          />
-        </template>
-
-        <!-- Allow Upload -->
-        <template #[`item.share.showUpload`]="{ item }">
-          <v-icon
-            :icon="item.share.showUpload ? 'mdi-check' : 'mdi-close'"
-            :color="item.share.showUpload ? 'success' : 'grey'"
-          />
-        </template>
-
-        <!-- Show Metadata -->
-        <template #[`item.share.showMetadata`]="{ item }">
-          <v-icon
-            :icon="item.share.showMetadata ? 'mdi-check' : 'mdi-close'"
-            :color="item.share.showMetadata ? 'success' : 'grey'"
-          />
-        </template>
-
-        <!-- Actions -->
-        <template #[`item.actions`]="{ item }">
-          <div class="d-flex flex-row justify-center ga-1">
-            <v-btn
-              icon="mdi-delete"
-              aria-label="Delete share"
-              variant="text"
-              size="small"
-              @click="openDeleteConfirm(item)"
-            />
-            <v-btn
-              icon="mdi-pencil"
-              aria-label="Edit share"
-              variant="text"
-              size="small"
-              @click="clickEditShare(item)"
-            />
-            <v-btn
-              icon="mdi-open-in-new"
-              variant="text"
-              size="small"
-              :href="`${locationOrigin}/share/${item.albumId}-${item.share.url}`"
-              target="_blank"
-              tag="a"
-            />
-            <v-btn icon="mdi-content-copy" variant="text" size="small" @click="performCopy(item)" />
-          </div>
-        </template>
-
-        <!-- Group header -->
-        <template #group-header="{ item, columns, toggleGroup, isGroupOpen }">
-          <tr>
-            <td :colspan="columns.length">
-              <div class="d-flex align-center">
-                <v-btn
-                  :icon="isGroupOpen(item) ? '$expand' : '$next'"
-                  color="medium-emphasis"
-                  density="comfortable"
-                  size="small"
-                  variant="outlined"
-                  @click="toggleGroup(item)"
-                />
-                <span class="ms-4 font-weight-bold">
-                  {{ albumStore.albums.get(item.value)?.displayName }}
-                </span>
-                <v-btn
-                  icon="mdi-open-in-new"
-                  variant="text"
-                  size="small"
-                  class="ms-2"
-                  :href="`${locationOrigin}/albums/view/${item.value}/read`"
-                  target="_blank"
-                  tag="a"
-                />
-              </div>
-            </td>
-          </tr>
-        </template>
-      </v-data-table>
-    </template>
-  </PageTemplate>
-</template>
-
 <script setup lang="ts">
-import { computed, nextTick, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useClipboard } from '@vueuse/core'
 import EditShareModal from '@/components/Modal/EditShareModal.vue'
 import ShareDeleteConfirmModal from '@/components/Modal/ShareDeleteConfirmModal.vue'
@@ -168,19 +24,19 @@ const currentEditShareData = ref<EditShareData | null>(null)
 const currentDeleteShareData = ref<EditShareData | null>(null)
 
 const headers = [
+  { title: '相册', key: 'data-table-group', sortable: false },
   {
-    title: 'Description',
+    title: '说明',
     key: 'share.description',
-    width: '200px',
-    maxWidth: '200px',
+    maxWidth: '240px',
     nowrap: true
   },
-  { title: 'Password', key: 'share.password' },
-  { title: 'Expires', key: 'share.exp', nowrap: true },
-  { title: 'Download', key: 'share.showDownload' },
-  { title: 'Upload', key: 'share.showUpload' },
-  { title: 'Metadata', key: 'share.showMetadata' },
-  { title: 'Actions', key: 'actions', sortable: false }
+  { title: '密码', key: 'share.password' },
+  { title: '到期时间', key: 'share.exp', nowrap: true },
+  { title: '允许下载', key: 'share.showDownload' },
+  { title: '允许上传', key: 'share.showUpload' },
+  { title: '元数据', key: 'share.showMetadata' },
+  { title: '操作', key: 'actions', sortable: false }
 ]
 
 const tableItems = computed<EditShareData[]>(() => {
@@ -188,7 +44,7 @@ const tableItems = computed<EditShareData[]>(() => {
   for (const album of albumStore.albums.values()) {
     for (const [, share] of album.shareList) {
       const validatedShare = ShareSchema.parse(share)
-      arr.push({ albumId: album.albumId, displayName: album.displayName, share: validatedShare })
+      arr.push({ albumId: album.albumId, displayName: album.albumName ?? '未命名相册', share: validatedShare })
     }
   }
   return arr
@@ -206,29 +62,202 @@ function openDeleteConfirm(data: EditShareData) {
 
 async function performCopy(item: EditShareData) {
   await copy(`${locationOrigin}/share/${item.albumId}-${item.share.url}`)
-  messageStore.success('Share URL copied to clipboard.')
+  messageStore.success('分享链接已复制')
 }
 
 function formatExpiration(exp: number): string {
   const date = new Date(exp * 1000)
-  return date.toLocaleString()
+  return date.toLocaleString('zh-CN')
 }
 
-onMounted(async () => {
-  if (!albumStore.fetched) await albumStore.fetchAlbums()
-  initializedStore.initialized = true
-  await nextTick()
+const loading = ref(!albumStore.fetched)
 
-  // auto-expand all groups
-  const groupButtons = Array.from(document.querySelectorAll('button.v-btn')).filter((btn) =>
-    btn.querySelector('.mdi-chevron-right')
-  ) as HTMLButtonElement[]
-  groupButtons.forEach((btn) => {
-    btn.click()
-  })
+async function loadAlbums() {
+  if (albumStore.fetched) return
+  loading.value = true
+  try {
+    await albumStore.fetchAlbums()
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(() => {
+  initializedStore.initialized = true
+  void loadAlbums()
 })
 
 onBeforeUnmount(() => {
   initializedStore.initialized = false
 })
 </script>
+
+<template>
+  <PageTemplate
+    preset="card"
+    width="full"
+    :fill-height="true"
+    :card-class="['w-100', 'h-100', 'overflow-hidden']"
+  >
+    <template #overlay>
+      <EditShareModal
+        v-if="modalStore.showEditShareModal && currentEditShareData"
+        :edit-share-data="currentEditShareData"
+      />
+
+      <ShareDeleteConfirmModal
+        v-if="modalStore.showDeleteShareModal && currentDeleteShareData"
+        :delete-share-data="currentDeleteShareData"
+      />
+    </template>
+
+    <template #content>
+      <v-alert v-if="!loading && !albumStore.fetched" type="error" variant="tonal" title="分享链接加载失败">
+        <template #append>
+          <v-btn variant="text" @click="loadAlbums">重试</v-btn>
+        </template>
+      </v-alert>
+      <v-data-table
+        v-else
+        :loading="loading"
+        no-data-text="暂无分享链接"
+        open-all
+        mobile-breakpoint="lg"
+        fixed-header
+        :headers="headers"
+        :items="tableItems"
+        :group-by="[{ key: 'albumId' }]"
+        item-value="share.url"
+        :items-per-page="25"
+        :hide-default-footer="tableItems.length <= 10"
+        :sort-by="[{ key: 'share.url', order: 'asc' }]"
+        class="h-100 border rounded-lg"
+      >
+        <template #[`item.data-table-group`]="{ item }">
+          <v-sheet class="d-lg-none text-truncate" color="transparent">{{ item.displayName }}</v-sheet>
+        </template>
+        <!-- Description with tooltip -->
+        <template #[`item.share.description`]="{ item }">
+          <v-tooltip location="top" :open-on-click="true">
+            <template #activator="{ props }">
+              <v-sheet v-bind="props" color="transparent" class="text-truncate">
+                {{ item.share.description }}
+              </v-sheet>
+            </template>
+            {{ item.share.description }}
+          </v-tooltip>
+        </template>
+
+        <!-- Password -->
+        <template #[`item.share.password`]="{ item }">
+          <v-icon
+            role="img"
+            :aria-label="item.share.password ? '是' : '否'"
+            :icon="item.share.password ? 'mdi-check' : 'mdi-close'"
+            :color="item.share.password ? 'success' : 'medium-emphasis'"
+          />
+        </template>
+
+        <!-- Expiration -->
+        <template #[`item.share.exp`]="{ item }">
+          <template v-if="item.share.exp === 0">永不过期</template>
+          <v-sheet v-else-if="item.share.exp * 1000 < Date.now()" color="transparent" class="text-error">已过期</v-sheet>
+          <template v-else>{{ formatExpiration(item.share.exp) }}</template>
+        </template>
+
+        <!-- Allow Download -->
+        <template #[`item.share.showDownload`]="{ item }">
+          <v-icon
+            role="img"
+            :aria-label="item.share.showDownload ? '是' : '否'"
+            :icon="item.share.showDownload ? 'mdi-check' : 'mdi-close'"
+            :color="item.share.showDownload ? 'success' : 'medium-emphasis'"
+          />
+        </template>
+
+        <!-- Allow Upload -->
+        <template #[`item.share.showUpload`]="{ item }">
+          <v-icon
+            role="img"
+            :aria-label="item.share.showUpload ? '是' : '否'"
+            :icon="item.share.showUpload ? 'mdi-check' : 'mdi-close'"
+            :color="item.share.showUpload ? 'success' : 'medium-emphasis'"
+          />
+        </template>
+
+        <!-- Show Metadata -->
+        <template #[`item.share.showMetadata`]="{ item }">
+          <v-icon
+            role="img"
+            :aria-label="item.share.showMetadata ? '是' : '否'"
+            :icon="item.share.showMetadata ? 'mdi-check' : 'mdi-close'"
+            :color="item.share.showMetadata ? 'success' : 'medium-emphasis'"
+          />
+        </template>
+
+        <!-- Actions -->
+        <template #[`item.actions`]="{ item }">
+          <v-sheet color="transparent" class="d-flex flex-row justify-center ga-1">
+            <v-btn
+              icon="mdi-delete"
+              aria-label="删除分享链接"
+              color="error"
+              variant="text"
+              size="small"
+              @click="openDeleteConfirm(item)"
+            />
+            <v-btn
+              icon="mdi-pencil"
+              aria-label="编辑分享链接"
+              variant="text"
+              size="small"
+              @click="clickEditShare(item)"
+            />
+            <v-btn
+              icon="mdi-open-in-new"
+              variant="text"
+              size="small"
+              aria-label="打开分享链接"
+              :href="`${locationOrigin}/share/${item.albumId}-${item.share.url}`"
+              target="_blank"
+              tag="a"
+            />
+            <v-btn icon="mdi-content-copy" aria-label="复制分享链接" variant="text" size="small" @click="performCopy(item)" />
+          </v-sheet>
+        </template>
+
+        <!-- Group header -->
+        <template #group-header="{ item, columns, toggleGroup, isGroupOpen }">
+          <tr>
+            <td :colspan="columns.length">
+              <v-sheet color="transparent" class="d-flex align-center">
+                <v-btn
+                  :icon="isGroupOpen(item) ? '$expand' : '$next'"
+                  color="medium-emphasis"
+                  density="comfortable"
+                  size="small"
+                  variant="outlined"
+                  :aria-label="isGroupOpen(item) ? '折叠相册' : '展开相册'"
+                  @click="toggleGroup(item)"
+                />
+                <v-sheet color="transparent" class="ms-4 font-weight-bold text-truncate">
+                  {{ albumStore.albums.get(item.value)?.albumName ?? '未命名相册' }}
+                </v-sheet>
+                <v-btn
+                  icon="mdi-open-in-new"
+                  variant="text"
+                  size="small"
+                  class="ms-2"
+                  aria-label="打开相册"
+                  :href="`${locationOrigin}/albums/view/${item.value}/read`"
+                  target="_blank"
+                  tag="a"
+                />
+              </v-sheet>
+            </td>
+          </tr>
+        </template>
+      </v-data-table>
+    </template>
+  </PageTemplate>
+</template>

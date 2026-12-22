@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import HomeMainBar from '@/components/NavBar/HomeBars/HomeMainBar.vue'
 import BaseModal from '@/components/Modal/BaseModal.vue'
 import FolderImport from '@/components/Page/Config/FolderImport.vue'
 import { useModalStore } from '@/store/modalStore'
-import Drawer from './Drawer.vue'
 import { useCollectionStore } from '@/store/collectionStore'
 
 interface PageCol {
@@ -44,12 +42,12 @@ const presetDefaults = {
   },
   card: {
     containerId: 'table-container',
-    containerClass: [baseContainerClass, 'bg-surface-light', 'overflow-y-auto'],
+    containerClass: ['h-100 min-h-0 overflow-y-auto px-3 px-md-6 pt-1 pb-4'],
     cardClass: baseCardClass,
     col: { cols: 12, sm: 12, md: 10, lg: 8 },
     fillHeight: false,
     centerContent: true,
-    colClass: ''
+    colClass: 'pa-0'
   }
 } satisfies Record<Preset, PresetConfig>
 
@@ -188,7 +186,6 @@ const wrapperCardClass = computed(() => {
 </script>
 
 <template>
-  <Drawer />
   <BaseModal
     v-if="modal.showFolderImport"
     v-model="modal.showFolderImport"
@@ -198,54 +195,38 @@ const wrapperCardClass = computed(() => {
   >
     <v-row no-gutters><FolderImport /></v-row>
   </BaseModal>
-  <v-sheet class="d-flex flex-column h-100">
-    <HomeMainBar />
-    <v-sheet class="page-root flex-grow-1 min-h-0">
-      <slot name="overlay"></slot>
+  <v-sheet class="page-root h-100 min-h-0">
+    <slot name="overlay"></slot>
 
-      <v-container
-        v-if="resolved.ready"
-        :id="resolved.containerId"
-        :class="wrapperContainerClass"
-        fluid
-      >
-        <v-row justify="center" :class="wrapperRowClass">
-          <v-col
-            :cols="resolved.col.cols"
-            :sm="resolved.col.sm"
-            :md="resolved.col.md"
-            :lg="resolved.col.lg"
-            :class="wrapperColClass"
-          >
-            <v-card tile flat :class="wrapperCardClass">
-              <slot name="content"></slot>
-            </v-card>
-          </v-col>
-        </v-row>
-      </v-container>
+    <v-container
+      v-if="resolved.ready"
+      :id="resolved.containerId"
+      :class="wrapperContainerClass"
+      fluid
+    >
+      <v-row justify="center" :class="wrapperRowClass">
+        <v-col
+          :cols="resolved.col.cols"
+          :sm="resolved.col.sm"
+          :md="resolved.col.md"
+          :lg="resolved.col.lg"
+          :class="wrapperColClass"
+        >
+          <v-card tile flat :class="wrapperCardClass">
+            <slot name="content"></slot>
+          </v-card>
+        </v-col>
+      </v-row>
+    </v-container>
 
-      <v-container
-        v-else
-        fluid
-        class="h-100 d-flex align-center justify-center bg-surface-light"
-      >
-        <slot name="loading">
-          <v-progress-circular indeterminate />
-        </slot>
-      </v-container>
-    </v-sheet>
+    <v-container
+      v-else
+      fluid
+      class="h-100 d-flex align-center justify-center bg-surface-light"
+    >
+      <slot name="loading">
+        <v-progress-circular indeterminate />
+      </slot>
+    </v-container>
   </v-sheet>
 </template>
-
-<style scoped>
-#table-container {
-  display: flex;
-  justify-content: center;
-  position: relative;
-  padding: 4px;
-  padding-top: 4px;
-  height: 100%;
-  width: 100%;
-  min-height: 0;
-}
-</style>

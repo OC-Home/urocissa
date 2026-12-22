@@ -9,7 +9,6 @@ import {
   computed,
   provide,
   ref,
-  watch,
   type ComponentPublicInstance,
   type CSSProperties,
   type Ref
@@ -150,10 +149,6 @@ const placeholderNoneTopPixel = computed(() => {
 
 useFetchImgs(visibleRows, visibleRowsLength, batchNumber, props.isolationId)
 useFetchRows(startHeight, endHeight, props.isolationId)
-
-watch(windowWidth, () => {
-  visibleRows.value = []
-})
 </script>
 
 <template>

@@ -1,5 +1,6 @@
 import type { DisplayElement, Row } from '@/type/types'
 import { dayHeadingHeight, paddingPixel } from '@/type/constants'
+import { clampRowDisplayRatios } from './thumbnailRatio'
 import { getArrayValue } from '@utils/getter'
 
 const dayFormat = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric' })
@@ -13,7 +14,15 @@ function dayKey(timestamp?: number): string | undefined {
 
 // The worker owns all vertical offsets, including headings, so locate and resize
 // use the same geometry as the tiles even when batches arrive out of order.
-export function layoutGalleryRow(row: Row, width: number, size: number): number {
+export function layoutGalleryRow(row: Row, width: number, size: number, limitRatio = false): number {
+  // Never use a rounded or cropped tile as the source for a subsequent resize.
+  for (const item of row.displayElements) {
+    item.sourceWidth ??= item.displayWidth
+    item.sourceHeight ??= item.displayHeight
+    item.displayWidth = item.sourceWidth
+    item.displayHeight = item.sourceHeight
+  }
+  if (limitRatio) row.displayElements = clampRowDisplayRatios(row).displayElements
   const items = row.displayElements
   const headings: NonNullable<Row['headings']> = []
   row.headings = headings

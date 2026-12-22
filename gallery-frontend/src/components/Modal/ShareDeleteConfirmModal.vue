@@ -1,46 +1,6 @@
-<template>
-  <v-dialog
-    v-if="submit !== undefined"
-    v-model="modalStore.showDeleteShareModal"
-    id="delete-share-modal"
-    persistent
-    variant="flat"
-    rounded
-    max-width="400"
-  >
-    <v-confirm-edit
-      v-model="dummy"
-      :disabled="false"
-      @save="submit"
-      @cancel="modalStore.showDeleteShareModal = false"
-    >
-      <template #default="{ actions }">
-        <v-card variant="elevated" rounded="xl" retain-focus>
-          <template #title>Delete&nbsp;Link</template>
-
-          <template #text>
-            <div class="pa-4">
-              <p class="mb-2">Are you sure you want to delete this share link?</p>
-              <p class="text-medium-emphasis text-truncate">
-                {{ shareUrl }}
-              </p>
-            </div>
-          </template>
-
-          <v-divider />
-
-          <template #actions>
-            <v-spacer />
-            <component :is="actions" />
-          </template>
-        </v-card>
-      </template>
-    </v-confirm-edit>
-  </v-dialog>
-</template>
-
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
+import BaseModal from './BaseModal.vue'
 import axios from 'axios'
 import { useModalStore } from '@/store/modalStore'
 import { useAlbumStore } from '@/store/albumStore'
@@ -54,23 +14,44 @@ const modalStore = useModalStore('mainId')
 const albumStore = useAlbumStore('mainId')
 const messageStore = useMessageStore('mainId')
 
-const dummy = ref(true) // Required by v-confirm-edit
-const shareUrl = `${window.location.origin}/share/${props.deleteShareData.albumId}-${props.deleteShareData.share.url}`
+const loading = ref(false)
 
-const submit = ref<(() => void) | undefined>()
-
-onMounted(() => {
-  submit.value = () => {
-    void tryWithMessageStore('mainId', async () => {
+async function submit() {
+  if (loading.value) return
+  loading.value = true
+  try {
+    await tryWithMessageStore('mainId', async () => {
       await axios.put('/put/delete_share', {
         albumId: props.deleteShareData.albumId,
         shareId: props.deleteShareData.share.url
       })
-
-      messageStore.success('Share deleted')
+      messageStore.success('分享链接已删除')
       modalStore.showDeleteShareModal = false
       await albumStore.refreshAlbums()
     })
+  } finally {
+    loading.value = false
   }
-})
+}
 </script>
+
+<template>
+  <BaseModal
+    id="delete-share-modal"
+    v-model="modalStore.showDeleteShareModal"
+    title="删除分享链接"
+    :loading="loading"
+  >
+    <v-alert type="warning" variant="tonal" class="text-break">
+      删除后，其他人将无法再通过此链接访问「{{ deleteShareData.displayName }}」。此操作无法撤销。
+    </v-alert>
+    <v-sheet class="mt-3 text-body-small text-medium-emphasis text-break">
+      {{ deleteShareData.share.description || deleteShareData.share.url }}
+    </v-sheet>
+    <template #actions>
+      <v-spacer />
+      <v-btn :disabled="loading" @click="modalStore.showDeleteShareModal = false">取消</v-btn>
+      <v-btn color="error" variant="flat" :loading="loading" @click="submit">删除链接</v-btn>
+    </template>
+  </BaseModal>
+</template>

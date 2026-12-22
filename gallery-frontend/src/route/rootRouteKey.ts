@@ -1,3 +1,5 @@
+import { galleryFilters } from './galleryFilters'
+
 interface RootRouteKeyInput {
   baseName: unknown
   concurrencyNumber: number
@@ -12,5 +14,7 @@ export function createRootRouteKey({
   baseName,
   concurrencyNumber
 }: RootRouteKeyInput): string {
-  return JSON.stringify([String(baseName), concurrencyNumber])
+  const page = String(baseName)
+  const host = Object.hasOwn(galleryFilters, page) ? 'gallery' : page
+  return JSON.stringify([host, concurrencyNumber])
 }

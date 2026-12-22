@@ -19,6 +19,7 @@ import { consumeInitialMainLocateOverride } from '@/route/initialRouteLocate'
 
 interface UsePrefetchOptions {
   onRequestStart?: () => void
+  beforeSnapshotChange?: () => void
   reloadTrigger?: Readonly<Ref<unknown>>
 }
 
@@ -104,24 +105,34 @@ export function usePrefetch(
           locate = currentQueryLocate
         }
 
-        // Invalidate the visible collection before waiting on the network so
-        // query changes immediately enter the existing loading state.
-        usePrefetchStore(isolationId).locateResolution = null
+        const store = usePrefetchStore(isolationId)
+        store.locateResolution = null
         options.onRequestStart?.()
-
-        // Parallel Execution: Run Config chain and Prefetch chain simultaneously
-        await Promise.all([
-          processConfigChain(isolationId),
-          processPrefetchChain(
-            currentFilter,
-            currentPriorityId,
-            currentSortOrder,
-            locate,
-            isolationId,
-            route,
-            () => !disposed && requestGeneration === generation
-          )
-        ])
+        store.refreshing = true
+        const isCurrent = () => !disposed && requestGeneration === generation
+        try {
+          await Promise.all([
+            processConfigChain(isolationId),
+            processPrefetchChain(
+              currentFilter,
+              currentPriorityId,
+              currentSortOrder,
+              locate,
+              isolationId,
+              route,
+              isCurrent,
+              options.beforeSnapshotChange
+            )
+          ])
+        } catch (error) {
+          if (isCurrent()) {
+            options.beforeSnapshotChange?.()
+            store.loadFailed = true
+            console.error('Gallery refresh failed', error)
+          }
+        } finally {
+          if (isCurrent()) store.refreshing = false
+        }
       }
     },
     { immediate: true, debounce: 75, maxWait: 1000 }
@@ -155,7 +166,8 @@ async function processPrefetchChain(
   locate: string | null,
   isolationId: IsolationId,
   route: RouteLocationNormalizedLoadedGeneric,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  beforeSnapshotChange?: () => void
 ) {
   // 1. Fetch main data (Critical step)
   const prefetchReturn = await prefetch(filterJsonString, priorityId, sortOrder, locate)
@@ -164,8 +176,22 @@ async function processPrefetchChain(
   // reader. Never let an older response replace that newer snapshot.
   if (!isCurrent()) return
 
-  // 2. Sync Store immediately after prefetch returns
-  // This updates the Token which fetchScrollbar relies on.
+  const prefetchStore = usePrefetchStore(isolationId)
+  prefetchStore.loadFailed = false
+  const groupByDay = sortOrder !== 'random' && isolationId === 'mainId' &&
+    route.meta.baseName !== 'share' && route.meta.baseName !== 'albums'
+
+  // Preserve the mounted tiles and measured offsets for a renewed, identical
+  // snapshot. A locate request still needs its own scroll initialization.
+  if (beforeSnapshotChange && locate === null &&
+      prefetchStore.timestamp === prefetchReturn.prefetch.timestamp &&
+      prefetchStore.dataLength === prefetchReturn.prefetch.dataLength &&
+      prefetchStore.groupByDay === groupByDay) {
+    useTokenStore(isolationId).timestampToken = prefetchReturn.token
+    return
+  }
+
+  beforeSnapshotChange?.()
   const locateResolution: LocateResolution | null =
     locate === null
       ? null
@@ -176,10 +202,7 @@ async function processPrefetchChain(
   syncStoreFromPrefetch(prefetchReturn, isolationId, locateResolution)
 
   // Rows can render as soon as the snapshot and token exist.
-  const prefetchStore = usePrefetchStore(isolationId)
-  prefetchStore.groupByDay =
-    sortOrder !== 'random' && isolationId === 'mainId' &&
-    route.meta.baseName !== 'share' && route.meta.baseName !== 'albums'
+  prefetchStore.groupByDay = groupByDay
   prefetchStore.updateFetchRowTrigger = !prefetchStore.updateFetchRowTrigger
 
   // 3. Fetch dependent resources (Scrollbar, Tags, Albums) in the background.
@@ -188,7 +211,6 @@ async function processPrefetchChain(
   const dependentPromises: Promise<any>[] = []
 
   dependentPromises.push(fetchScrollbar(isolationId))
-
 
   if (route.meta.baseName !== 'share') {
     const searchFacetStore = useSearchFacetStore()
@@ -222,6 +244,7 @@ function syncStoreFromPrefetch(
 
   shareStore.resolvedShare = resolvedShare
   prefetchStore.timestamp = prefetch.timestamp
+  prefetchStore.snapshotRevision += 1
 
   prefetchStore.updateVisibleRowTrigger = !prefetchStore.updateVisibleRowTrigger
   prefetchStore.calculateLength(prefetch.dataLength)

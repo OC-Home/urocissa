@@ -1,134 +1,92 @@
-<template>
-  <PageTemplate
-    preset="card"
-    width="narrow"
-    card-class="config-page-surface bg-transparent overflow-y-auto w-100"
-    :ready="initializedStore.initialized"
-  >
-    <template #content>
-      <div class="config-stack">
-        <div class="config-block">
-          <v-row class="ma-0">
-            <ChangePassword v-model:has-password="localSettings.hasPassword" />
-          </v-row>
-        </div>
-
-        <div class="config-block">
-          <v-row class="ma-0">
-            <StorageAndSync v-model:sync-paths="localSettings.syncPaths" />
-          </v-row>
-        </div>
-
-        <div class="config-block">
-          <v-row class="ma-0">
-            <FolderImport />
-          </v-row>
-        </div>
-
-        <div class="config-block">
-          <v-row class="ma-0">
-            <AdvancedConfig
-              v-model:auth-key="localSettings.authKey"
-              v-model:has-auth-key="localSettings.hasAuthKey"
-              v-model:discord-hook-url="localSettings.discordHookUrl"
-              v-model:read-only-mode="localSettings.readOnlyMode"
-              v-model:disable-img="localSettings.disableImg"
-              v-model:has-discord-hook="localSettings.hasDiscordHook"
-              v-model:write-behind="localSettings.writeBehind"
-            />
-          </v-row>
-        </div>
-      </div>
-    </template>
-  </PageTemplate>
-</template>
-
 <script setup lang="ts">
-import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
+import { cloneDeep } from 'lodash'
+import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useConfigStore } from '@/store/configStore'
 import { useInitializedStore } from '@/store/initializedStore'
 import type { AppConfig } from '@/api/config'
 import PageTemplate from './PageLayout/PageTemplate.vue'
+import DisplaySettings from './Config/DisplaySettings.vue'
 import ChangePassword from './Config/ChangePassword.vue'
 import StorageAndSync from './Config/StorageAndSync.vue'
 import FolderImport from './Config/FolderImport.vue'
 import AdvancedConfig from './Config/AdvancedConfig.vue'
-import { tryWithMessageStore } from '@/script/utils/try_catch'
 
+const route = useRoute()
+const router = useRouter()
 const configStore = useConfigStore('mainId')
 const initializedStore = useInitializedStore('mainId')
+const server = computed(() => route.query.tab === 'server')
+function setTab(value: unknown) {
+  const query = value === 'server' ? { tab: 'server' } : {}
+  void router.replace({ name: 'config', query })
+}
 
-// UI State
 const loading = ref(false)
+const localSettings = ref<AppConfig>()
 
-// Local State
-const localSettings = reactive<AppConfig>({
-  readOnlyMode: false,
-  disableImg: false,
-  hasPassword: false,
-  hasAuthKey: false,
-  hasDiscordHook: false,
-  authKey: '',
-  discordHookUrl: '',
-  syncPaths: [],
-  address: '',
-
-  port: 0,
-  limits: {},
-  writeBehind: {
-    flushIntervalMs: 1000,
-    softLimitMiB: 16,
-    hardLimitMiB: 32
-  }
-})
-
-const syncLocalWithStore = () => {
-  if (configStore.config) {
-    Object.assign(localSettings, JSON.parse(JSON.stringify(configStore.config)))
-  }
-}
-
-const initData = async () => {
+async function loadServerSettings() {
+  if (loading.value || localSettings.value) return
   loading.value = true
-  const result = await tryWithMessageStore('mainId', async () => {
+  try {
     await configStore.fetchConfig()
-    syncLocalWithStore()
-    return true
-  })
-
-  if (result === true) {
-    initializedStore.initialized = true
+    if (configStore.config) localSettings.value = cloneDeep(configStore.config)
+  } finally {
+    loading.value = false
   }
-
-  loading.value = false
 }
 
-onMounted(initData)
+watch(server, active => {
+  if (active) void loadServerSettings()
+}, { immediate: true })
 
-onBeforeUnmount(() => {
-  initializedStore.initialized = false
-})
+onMounted(() => { initializedStore.initialized = true })
+onBeforeUnmount(() => { initializedStore.initialized = false })
 </script>
 
-<style>
-.config-stack {
-  background-color: transparent;
-}
-
-.config-block {
-  padding-bottom: 24px;
-}
-
-.config-block:last-child {
-  padding-bottom: 0;
-}
-
-.config-block :deep(.v-col) {
-  padding-bottom: 0;
-  padding-top: 0;
-}
-
-.config-page-surface {
-  background: transparent !important;
-}
-</style>
+<template>
+  <PageTemplate preset="card" width="full">
+    <template #content>
+      <v-tabs
+        :model-value="server ? 'server' : 'display'"
+        color="primary"
+        class="border-b mb-4"
+        @update:model-value="setTab"
+      >
+        <v-tab value="display" prepend-icon="mdi-palette-outline">显示设置</v-tab>
+        <v-tab value="server" prepend-icon="mdi-server-outline">服务器配置</v-tab>
+      </v-tabs>
+      <DisplaySettings v-show="!server" />
+      <v-sheet v-show="server">
+        <v-progress-linear v-if="loading" color="primary" indeterminate aria-label="正在加载服务器配置" />
+        <v-row v-else-if="localSettings" density="comfortable">
+          <v-col cols="12" lg="6">
+            <v-row density="comfortable">
+              <ChangePassword v-model:has-password="localSettings.hasPassword" />
+              <StorageAndSync v-model:sync-paths="localSettings.syncPaths" />
+            </v-row>
+          </v-col>
+          <v-col cols="12" lg="6">
+            <v-row density="comfortable">
+              <FolderImport />
+              <AdvancedConfig
+                v-model:auth-key="localSettings.authKey"
+                v-model:has-auth-key="localSettings.hasAuthKey"
+                v-model:discord-hook-url="localSettings.discordHookUrl"
+                v-model:read-only-mode="localSettings.readOnlyMode"
+                v-model:disable-img="localSettings.disableImg"
+                v-model:has-discord-hook="localSettings.hasDiscordHook"
+                v-model:write-behind="localSettings.writeBehind"
+              />
+            </v-row>
+          </v-col>
+        </v-row>
+        <v-alert v-else type="error" variant="tonal" title="服务器配置加载失败">
+          <template #append>
+            <v-btn variant="text" @click="loadServerSettings">重试</v-btn>
+          </template>
+        </v-alert>
+      </v-sheet>
+    </template>
+  </PageTemplate>
+</template>

@@ -1,12 +1,52 @@
+<script setup lang="ts">
+import { watch } from 'vue'
+import { DURATIONS } from '@type/constants'
+import { ShareFormData } from '@type/types'
+
+const model = defineModel<ShareFormData>({ required: true })
+
+const settingsItems = [
+
+  { title: '显示元数据', key: 'showMetadata' },
+  { title: '允许下载', key: 'showDownload' },
+  { title: '允许上传', key: 'showUpload' }
+] as const
+
+const toggleSetting = (
+  key: keyof Pick<ShareFormData, 'showMetadata' | 'showDownload' | 'showUpload'>
+) => {
+  model.value[key] = !model.value[key]
+}
+
+// --- Logic Automation ---
+
+// 1. Password Logic
+watch(
+  () => model.value.password,
+  (newVal) => {
+    model.value.passwordRequired = !!(newVal && newVal.length > 0)
+  }
+)
+
+// 2. Expiration Logic
+watch(
+  () => model.value.expDuration,
+  (newVal) => {
+    // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
+    model.value.expireEnabled = !!newVal
+  }
+)
+
+</script>
+
 <template>
-  <div class="pa-2">
+  <v-sheet class="pa-2">
     <v-textarea
       v-model="model.description"
-      label="Link Description"
-      placeholder="Add a description"
+      label="链接说明"
+      placeholder="添加说明"
       variant="outlined"
       density="compact"
-      bg-color="#2a2a2a"
       color="primary"
       rows="3"
       auto-grow
@@ -16,14 +56,13 @@
 
     <v-text-field
       v-model="model.password"
-      label="Password"
-      placeholder="Enter password"
-      hint="Require a password to access this link"
+      label="访问密码"
+      placeholder="请输入访问密码"
+      hint="填写后，访问此链接需要密码"
       persistent-hint
       type="password"
       variant="outlined"
       density="compact"
-      bg-color="#2a2a2a"
       color="primary"
       hide-details="auto"
       single-line
@@ -37,13 +76,12 @@
       :items="DURATIONS"
       item-title="label"
       item-value="id"
-      label="Expiration"
-      placeholder="Never"
-      hint="Set when this link should expire"
+      label="有效期"
+      placeholder="永不过期"
+      hint="设置分享链接的有效期"
       persistent-hint
       variant="outlined"
       density="compact"
-      bg-color="#2a2a2a"
       color="primary"
       hide-details="auto"
       single-line
@@ -77,50 +115,8 @@
         </template>
       </v-list-item>
     </v-list>
-  </div>
+  </v-sheet>
 </template>
-
-<script setup lang="ts">
-import { watch } from 'vue'
-import { DURATIONS } from '@type/constants'
-import { ShareFormData } from '@type/types'
-
-const model = defineModel<ShareFormData>({ required: true })
-
-const settingsItems = [
-
-  { title: 'Show Metadata', key: 'showMetadata' },
-  { title: 'Allow Download', key: 'showDownload' },
-  { title: 'Allow Upload', key: 'showUpload' }
-] as const
-
-const toggleSetting = (
-  key: keyof Pick<ShareFormData, 'showMetadata' | 'showDownload' | 'showUpload'>
-) => {
-  model.value[key] = !model.value[key]
-}
-
-// --- Logic Automation ---
-
-// 1. Password Logic
-watch(
-  () => model.value.password,
-  (newVal) => {
-    model.value.passwordRequired = !!(newVal && newVal.length > 0)
-  }
-)
-
-// 2. Expiration Logic
-watch(
-  () => model.value.expDuration,
-  (newVal) => {
-    // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
-    model.value.expireEnabled = !!newVal
-  }
-)
-
-</script>
-
 <style scoped>
 /* Utility class to ensure the v-switch is purely visual 
   and the interaction is handled by the parent v-list-item.

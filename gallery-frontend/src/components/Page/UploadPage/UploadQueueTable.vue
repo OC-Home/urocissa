@@ -31,16 +31,16 @@ const visiblePresetCount = 3
 const headers = computed(() => {
   const base = [
     { title: '#', key: 'rowNumber', sortable: false, width: '64px' },
-    { title: 'File name', key: 'fileName' },
-    { title: 'Size', key: 'size', width: '110px' },
-    { title: 'Presets', key: 'presets', sortable: false, width: '280px' },
-    { title: 'Status', key: 'uploadStatus', sortable: false, width: '190px' }
+    { title: '文件名', key: 'fileName' },
+    { title: '大小', key: 'size', width: '110px' },
+    { title: '相册与标签', key: 'presets', sortable: false, width: '280px' },
+    { title: '状态', key: 'uploadStatus', sortable: false, width: '190px' }
   ]
 
   if (props.mode === 'success') {
-    base.push({ title: 'Time', key: 'elapsed', sortable: false, width: '110px' })
+    base.push({ title: '耗时', key: 'elapsed', sortable: false, width: '110px' })
   } else if (props.mode === 'issues') {
-    base.push({ title: 'Reason', key: 'reason', sortable: false, width: '220px' })
+    base.push({ title: '原因', key: 'reason', sortable: false, width: '220px' })
   }
   base.push({ title: '', key: 'actions', sortable: false, width: '120px' })
   return base
@@ -119,10 +119,10 @@ function formatElapsed(item: UploadQueueItem): string {
           </div>
           <UploadStatus :status="item.status" :loaded="item.loaded" :total="item.total" />
           <div v-if="mode === 'success'" class="text-caption text-medium-emphasis mt-3">
-            Completed in {{ item.elapsed }}
+            耗时 {{ item.elapsed }}
           </div>
           <div v-if="mode === 'issues'" class="text-caption text-error mt-3">
-            {{ item.errorReason ?? 'Upload canceled' }}
+            {{ item.errorReason ?? '已取消上传' }}
           </div>
         </v-card-text>
 
@@ -134,7 +134,7 @@ function formatElapsed(item: UploadQueueItem): string {
             prepend-icon="mdi-close"
             @click="emit('cancel', item.id)"
           >
-            Cancel
+            取消
           </v-btn>
           <v-btn
             v-if="mode === 'issues'"
@@ -143,7 +143,7 @@ function formatElapsed(item: UploadQueueItem): string {
             prepend-icon="mdi-refresh"
             @click="emit('retry', item.id)"
           >
-            Retry
+            重试
           </v-btn>
           <v-btn
             v-if="mode !== 'uploading'"
@@ -151,7 +151,7 @@ function formatElapsed(item: UploadQueueItem): string {
             prepend-icon="mdi-close"
             @click="emit('clear', item.id)"
           >
-            Clear
+            清除
           </v-btn>
         </v-card-actions>
       </v-card>
@@ -210,7 +210,7 @@ function formatElapsed(item: UploadQueueItem): string {
             icon="mdi-close"
             variant="text"
             color="warning"
-            aria-label="Cancel upload"
+            aria-label="取消上传"
             @click="emit('cancel', item.id)"
           />
           <template v-else-if="mode === 'issues'">
@@ -218,13 +218,13 @@ function formatElapsed(item: UploadQueueItem): string {
               icon="mdi-refresh"
               variant="text"
               color="primary"
-              aria-label="Retry upload"
+              aria-label="重试上传"
               @click="emit('retry', item.id)"
             />
             <v-btn
               icon="mdi-close"
               variant="text"
-              aria-label="Clear upload"
+              aria-label="清除上传记录"
               @click="emit('clear', item.id)"
             />
           </template>
@@ -232,7 +232,7 @@ function formatElapsed(item: UploadQueueItem): string {
             v-else
             icon="mdi-close"
             variant="text"
-            aria-label="Clear upload"
+            aria-label="清除上传记录"
             @click="emit('clear', item.id)"
           />
         </div>

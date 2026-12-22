@@ -16,17 +16,17 @@ const progress = computed(() => {
 const statusLabel = computed(() => {
   switch (props.status) {
     case 'pending':
-      return 'Pending'
+      return '等待上传'
     case 'uploading':
-      return 'Uploading'
+      return '上传中'
     case 'processing':
-      return 'Processing'
+      return '处理中'
     case 'success':
-      return 'Completed'
+      return '已完成'
     case 'error':
-      return 'Failed'
+      return '失败'
     case 'canceled':
-      return 'Canceled'
+      return '已取消'
   }
 })
 
@@ -43,7 +43,7 @@ const statusColor = computed(() => {
     case 'uploading':
       return 'primary'
     case 'pending':
-      return 'grey'
+      return 'secondary'
   }
 })
 
@@ -75,7 +75,7 @@ const statusIcon = computed(() => {
     striped
   >
     <template #default>
-      <span class="upload-progress-label text-caption font-weight-medium">{{ progress }}%</span>
+      <v-sheet color="surface" rounded class="px-1 text-caption font-weight-medium">{{ progress }}%</v-sheet>
     </template>
   </v-progress-linear>
 
@@ -87,7 +87,7 @@ const statusIcon = computed(() => {
     rounded
   >
     <template #default>
-      <span class="upload-progress-label text-caption font-weight-medium">Processing</span>
+      <v-sheet color="surface" rounded class="px-1 text-caption font-weight-medium">{{ statusLabel }}</v-sheet>
     </template>
   </v-progress-linear>
 
@@ -96,10 +96,3 @@ const statusIcon = computed(() => {
     {{ statusLabel }}
   </v-chip>
 </template>
-
-<style scoped>
-.upload-progress-label {
-  color: white;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.55);
-}
-</style>

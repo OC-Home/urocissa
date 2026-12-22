@@ -10,6 +10,9 @@ export interface LocateResolution {
 export const usePrefetchStore = (isolationId: IsolationId) =>
   defineStore('prefetchStore' + isolationId, {
     state: (): {
+      snapshotRevision: number
+      refreshing: boolean
+      loadFailed: boolean
       groupByDay: boolean
       windowWidth: number
       timestamp: number | null
@@ -22,6 +25,9 @@ export const usePrefetchStore = (isolationId: IsolationId) =>
       updateVisibleRowTrigger: boolean
       updateFetchRowTrigger: boolean
     } => ({
+      snapshotRevision: 0,
+      refreshing: false,
+      loadFailed: false,
       groupByDay: false,
       windowWidth: 0,
       timestamp: null,
@@ -42,6 +48,8 @@ export const usePrefetchStore = (isolationId: IsolationId) =>
         this.totalHeightOriginal = this.totalHeight
       },
       clearAll() {
+        this.refreshing = false
+        this.loadFailed = false
         this.groupByDay = false
         this.rowLength = 0
         this.timestamp = null

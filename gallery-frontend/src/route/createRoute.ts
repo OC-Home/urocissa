@@ -1,6 +1,7 @@
 // src/router.ts
 
-import { Component } from 'vue'
+import HomePage from '@/components/Page/HomePage.vue'
+import { galleryFilters, type GalleryRoute } from './galleryFilters'
 import { RouteRecordRaw } from 'vue-router'
 import 'vue-router'
 
@@ -9,36 +10,11 @@ import HomeIsolated from '@/components/Home/HomeIsolated.vue'
 import ViewPageIsolated from '@/components/View/ViewPageIsolated.vue'
 import { withoutReaderOnlyQuery } from './routeQueryScope'
 
-type BaseName =
-  | 'home'
-  | 'all'
-  | 'favorite'
-  | 'archived'
-  | 'trashed'
-  | 'albums'
-  | 'videos'
-  | 'album'
-  | 'tags'
-  | 'login'
-  | 'share'
-  | 'links'
-
-// ======================================
-// Define a Helper Function to Create Routes
-// ======================================
-
-/**
- * Creates a main route with an optional child route.
- *
- * @param path - The base path for the route.
- * @param component - The component to be rendered.
- * @param name - The unique name for the route.
- * @returns An array containing the RouteRecordRaw object.
- */
-export function createRoute(baseName: BaseName, component: Component): RouteRecordRaw[] {
+export function createRoute(baseName: GalleryRoute): RouteRecordRaw[] {
   const mainRoute: RouteRecordRaw = {
     path: `/${baseName}`,
-    component: component,
+    component: HomePage,
+    props: { basicString: galleryFilters[baseName] },
     name: baseName,
     meta: {
       level: 1,

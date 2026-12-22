@@ -3,8 +3,6 @@ import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useDisplay } from 'vuetify'
 import SavedSearchSection from '@/components/SavedSearch/SavedSearchSection.vue'
-import { useInitializedStore } from '@/store/initializedStore'
-import { useModalStore } from '@/store/modalStore'
 import { useSavedSearchStore } from '@/store/savedSearchStore'
 import { useCollectionStore } from '@/store/collectionStore'
 import GalleryBrand from './GalleryBrand.vue'
@@ -13,8 +11,6 @@ import { galleryNavigation } from './navigation'
 const { smAndDown } = useDisplay()
 const moreOpen = ref(false)
 const route = useRoute()
-const modalStore = useModalStore('mainId')
-const initializedStore = useInitializedStore('mainId')
 const collectionStore = useCollectionStore('mainId')
 const savedSearchStore = useSavedSearchStore()
 const tabs = galleryNavigation.slice(0, 4)
@@ -30,11 +26,6 @@ watch(smAndDown, () => {
 onMounted(() => {
   void savedSearchStore.loadOnce()
 })
-
-function openSettings() {
-  moreOpen.value = false
-  modalStore.showSettingModal = true
-}
 </script>
 
 <template>
@@ -62,7 +53,6 @@ function openSettings() {
           :prepend-icon="item.icon"
           class="px-3"
           rounded="lg"
-          :disabled="!initializedStore.initialized"
           @click="moreOpen = false"
         >
           <template #title>
@@ -71,14 +61,17 @@ function openSettings() {
         </v-list-item>
       </template>
     </v-list>
-    <SavedSearchSection
-      v-if="savedSearchStore.searches.length"
-      :disabled="!initializedStore.initialized"
-    />
+    <SavedSearchSection v-if="savedSearchStore.searches.length" />
     <template #append>
       <v-list nav slim bg-color="transparent" class="pa-3">
-        <v-list-item to="/config" prepend-icon="mdi-server-outline" title="服务器配置" rounded="lg" />
-        <v-list-item prepend-icon="mdi-cog-outline" title="设置" rounded="lg" @click="openSettings" />
+        <v-list-item
+          to="/setting"
+          prepend-icon="mdi-cog-outline"
+          title="设置"
+          rounded="lg"
+          color="primary"
+          @click="moreOpen = false"
+        />
       </v-list>
     </template>
   </v-navigation-drawer>

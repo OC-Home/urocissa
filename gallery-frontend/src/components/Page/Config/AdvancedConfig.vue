@@ -1,110 +1,3 @@
-<template>
-  <v-col cols="12">
-    <v-card border flat>
-      <v-card-title class="font-weight-bold"> Advanced Settings </v-card-title>
-      <v-divider thickness="4" variant="double"></v-divider>
-
-      <v-list-item
-        title="Read Only Mode"
-        subtitle="Prevent modification of data and settings"
-        @click="readOnlyMode = !readOnlyMode"
-      >
-        <template #append>
-          <v-switch
-            v-model="readOnlyMode"
-            color="primary"
-            hide-details
-            inset
-            @click.stop
-          ></v-switch>
-        </template>
-      </v-list-item>
-
-      <v-divider></v-divider>
-
-      <v-list-item
-        title="Disable Processing"
-        subtitle="Skip frontend image rendering for debugging"
-        @click="disableImg = !disableImg"
-      >
-        <template #append>
-          <v-switch v-model="disableImg" color="primary" inset @click.stop></v-switch>
-        </template>
-      </v-list-item>
-
-      <v-divider></v-divider>
-
-      <v-list-item
-        title="Discord Notifications"
-        subtitle="Send backend error messages to Discord Webhook"
-        @click="hasDiscordHook = !hasDiscordHook"
-      >
-        <template #append>
-          <v-switch
-            v-model="hasDiscordHook"
-            color="primary"
-            hide-details
-            inset
-            @click.stop
-          ></v-switch>
-        </template>
-      </v-list-item>
-
-      <v-list-item>
-        <v-text-field
-          v-model="discordHookUrl"
-          :key="hasDiscordHook.toString()"
-          :rules="[(v) => !hasDiscordHook || !!v || 'Required']"
-          label="Discord Webhook URL"
-          prepend-icon="mdi-webhook"
-          placeholder="https://discord.com/api/..."
-          variant="outlined"
-          density="compact"
-          :disabled="!hasDiscordHook"
-          @click.stop
-          class="py-2"
-        ></v-text-field>
-      </v-list-item>
-
-      <v-divider></v-divider>
-
-      <WriteBehindSettings v-model="writeBehind" />
-
-      <v-divider></v-divider>
-      <v-list-item
-        title="JWT Authentication Key"
-        subtitle="Disable to use random key"
-        @click="hasAuthKey = !hasAuthKey"
-      >
-        <template #append>
-          <v-switch v-model="hasAuthKey" color="primary" hide-details inset @click.stop></v-switch>
-        </template>
-      </v-list-item>
-      <v-list-item>
-        <v-text-field
-          v-model="authKey"
-          :key="hasAuthKey.toString()"
-          :rules="[(v) => !hasAuthKey || !!v || 'Required']"
-          label="JWT Authentication Key"
-          prepend-icon="mdi-key-outline"
-          placeholder="Enter JWT Key"
-          variant="outlined"
-          density="compact"
-          :disabled="!hasAuthKey"
-          @click.stop
-          class="py-2"
-        >
-        </v-text-field>
-      </v-list-item>
-      <v-card-actions class="justify-end px-4 pb-4">
-        <v-btn color="primary" variant="flat" :loading="loading" @click="save" class="text-none">
-          Save Changes
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-col>
-</template>
-
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useConfigStore } from '@/store/configStore'
@@ -141,7 +34,7 @@ const save = async () => {
   loading.value = true
 
   if (hasAuthKey.value && (authKey.value == null || authKey.value.trim() === '')) {
-    messageStore.error('JWT Authentication Key is required when enabled')
+    messageStore.error('启用后请填写 JWT 认证密钥')
     loading.value = false
     return
   }
@@ -150,7 +43,7 @@ const save = async () => {
     hasDiscordHook.value &&
     (discordHookUrl.value == null || discordHookUrl.value.trim() === '')
   ) {
-    messageStore.error('Discord Webhook URL is required when enabled')
+    messageStore.error('启用后请填写 Discord Webhook 地址')
     loading.value = false
     return
   }
@@ -162,7 +55,7 @@ const save = async () => {
     writeBehind.value.softLimitMiB >= writeBehind.value.hardLimitMiB ||
     writeBehind.value.hardLimitMiB > 256
   ) {
-    messageStore.error('Write-behind limits are invalid')
+    messageStore.error('请检查延迟写入的时间间隔和内存限制')
     loading.value = false
     return
   }
@@ -189,8 +82,113 @@ const save = async () => {
   const success = await configStore.updateConfig(payload)
 
   if (success === true) {
-    messageStore.success('Advanced settings saved successfully')
+    messageStore.success('高级设置已保存')
   }
   loading.value = false
 }
 </script>
+
+<template>
+  <v-col cols="12">
+    <v-card border rounded="lg" flat>
+      <v-card-title class="font-weight-bold">高级设置</v-card-title>
+      <v-divider class="mb-2" />
+
+      <v-list-item
+        title="只读模式"
+        subtitle="禁止修改图库数据和服务器设置"
+        @click="readOnlyMode = !readOnlyMode"
+      >
+        <template #append>
+          <v-switch
+            v-model="readOnlyMode"
+            color="primary"
+            hide-details
+            inset
+            @click.stop
+          ></v-switch>
+        </template>
+      </v-list-item>
+
+      <v-divider></v-divider>
+
+      <v-list-item
+        title="停用图片渲染"
+        subtitle="仅用于调试，开启后将不显示图片"
+        @click="disableImg = !disableImg"
+      >
+        <template #append>
+          <v-switch v-model="disableImg" color="primary" inset hide-details @click.stop></v-switch>
+        </template>
+      </v-list-item>
+
+      <v-divider></v-divider>
+
+      <v-list-item
+        title="Discord 通知"
+        subtitle="将服务器错误发送到 Discord Webhook"
+        @click="hasDiscordHook = !hasDiscordHook"
+      >
+        <template #append>
+          <v-switch
+            v-model="hasDiscordHook"
+            color="primary"
+            hide-details
+            inset
+            @click.stop
+          ></v-switch>
+        </template>
+      </v-list-item>
+
+      <v-list-item>
+        <v-text-field
+          v-model="discordHookUrl"
+          :rules="[(v) => !hasDiscordHook || !!v || '必填']"
+          label="Discord Webhook 地址"
+          prepend-icon="mdi-webhook"
+          placeholder="https://discord.com/api/..."
+          variant="outlined"
+          density="compact"
+          :disabled="!hasDiscordHook"
+          @click.stop
+          class="py-2"
+        ></v-text-field>
+      </v-list-item>
+
+      <v-divider></v-divider>
+
+      <WriteBehindSettings v-model="writeBehind" />
+
+      <v-divider></v-divider>
+      <v-list-item
+        title="JWT 认证密钥"
+        subtitle="关闭后使用随机密钥"
+        @click="hasAuthKey = !hasAuthKey"
+      >
+        <template #append>
+          <v-switch v-model="hasAuthKey" color="primary" hide-details inset @click.stop></v-switch>
+        </template>
+      </v-list-item>
+      <v-list-item>
+        <v-text-field
+          v-model="authKey"
+          :rules="[(v) => !hasAuthKey || !!v || '必填']"
+          label="JWT 认证密钥"
+          prepend-icon="mdi-key-outline"
+          placeholder="请输入 JWT 密钥"
+          variant="outlined"
+          density="compact"
+          :disabled="!hasAuthKey"
+          @click.stop
+          class="py-2"
+        >
+        </v-text-field>
+      </v-list-item>
+      <v-card-actions class="justify-end px-4 pb-4">
+        <v-btn color="primary" variant="flat" :loading="loading" @click="save" class="text-none">
+          保存更改
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-col>
+</template>

@@ -19,10 +19,10 @@ import { useInitializeScrollPosition } from '@/script/hook/useInitializeScrollPo
 import { useImgStore } from '@/store/imgStore'
 import Buffer from '@/components/Buffer/Buffer.vue'
 import ScrollBar from '@/components/Home/HomeScrollBar.vue'
-import { fixedBigRowHeight, layoutBatchNumber } from '@/type/constants'
 import { useOffsetStore } from '@/store/offsetStore'
 import { useRowStore } from '@/store/rowStore'
 import { useLocationStore } from '@/store/locationStore'
+import { resizeGallery } from '@/script/utils/resizeGallery'
 import { fetchRowInWorker } from '@/api/fetchRow'
 import HomeEmptyCard from '@/components/Home/HomeEmptyCard.vue'
 import { useScrollTopStore } from '@/store/scrollTopStore'
@@ -129,21 +129,39 @@ function onScrollEnd(): void {
   }
 }
 
-watch([windowWidth, () => constStore.subRowHeightScale, () => constStore.limitRatio], async () => {
-  locationStore.triggerForResize()
-  prefetchStore.windowWidth = Math.round(windowWidth.value)
-  prefetchStore.clearForResize()
-  rowStore.clearForResize()
-  offsetStore.clearAll()
-  queueStore.clearAll()
-  imgStore.clearForResize()
-  const locationRowIndex = Math.floor(locationStore.locationIndex / layoutBatchNumber)
+watch(
+  [() => Math.round(windowWidth.value), () => constStore.subRowHeightScale, () => constStore.limitRatio],
+  async ([width, size, limitRatio]) => {
+    if (width <= 0) return
+    prefetchStore.windowWidth = width
+    if (!initializedStore.initialized || prefetchStore.dataLength === 0) return
 
-  locationStore.anchor = initializedStore.initialized ? locationRowIndex : null
-  scrollTopStore.scrollTop = locationRowIndex * fixedBigRowHeight
-  await synchronizeLogicalPosition('resize')
-  await fetchRowInWorker(locationRowIndex, props.isolationId)
-})
+    const next = resizeGallery({
+      rows: rowStore.rowData,
+      visible: rowStore.lastVisibleRow.keys(),
+      index: locationStore.locationIndex,
+      scrollTop: effectiveScrollTop.value,
+      width,
+      size,
+      limitRatio
+    })
+
+    // Commit geometry together. Keep thumbnail URLs and pending media requests alive.
+    rowStore.rowData = next.rows
+    rowStore.lastVisibleRow.clear()
+    offsetStore.offset = next.offsets
+    offsetStore.accumulatedAll = next.accumulated
+    prefetchStore.totalHeight = prefetchStore.totalHeightOriginal + next.accumulated
+    queueStore.row.clear()
+    for (const key of next.rows.keys()) queueStore.row.add(key)
+    locationStore.anchor = next.rows.has(next.anchor) ? null : next.anchor
+    scrollTopStore.scrollTop = next.top
+    await synchronizeLogicalPosition('resize')
+    prefetchStore.updateVisibleRowTrigger = !prefetchStore.updateVisibleRowTrigger
+    prefetchStore.updateFetchRowTrigger = !prefetchStore.updateFetchRowTrigger
+    if (!next.rows.has(next.anchor)) await fetchRowInWorker(next.anchor, props.isolationId)
+  }
+)
 
 let locateWasPending = false
 watch([() => prefetchStore.locateTo, () => locationStore.pendingLocateTarget], ([locateTo, target]) => {
@@ -201,13 +219,16 @@ function resetCollectionSnapshot(): void {
   scrollbarStore.clearAll()
   locationStore.clearAll()
   optimisticUpateStore.clearAll()
-  albumStore.clearAll()
   scrollTopStore.scrollTop = 0
   requestLogicalPositionSync('collection-reset')
 }
 
 usePrefetch(filterJsonString, windowWidth, route, props.isolationId, {
-  onRequestStart: resetCollectionSnapshot,
+  // Only the signed-in gallery may retain its previous content during a query.
+  // Public shares and isolated readers must invalidate their scope immediately.
+  ...(props.isolationId === 'mainId' && route.meta.baseName !== 'share'
+    ? { beforeSnapshotChange: resetCollectionSnapshot }
+    : { onRequestStart: resetCollectionSnapshot }),
   reloadTrigger
 })
 
@@ -305,14 +326,23 @@ onBeforeUnmount(() => {
     <v-sheet class="w-100 flex-grow-1 min-h-0 d-flex">
       <div
         id="image-container"
+        :aria-busy="prefetchStore.refreshing"
+        :inert="prefetchStore.refreshing"
         ref="imageContainerRef"
         v-bind="scrollDebugAttributes"
         class="d-flex flex-wrap position-relative flex-grow-1 min-h-0 h-100 px-2 ps-md-5 pe-md-1 pb-2 bg-surface overflow-y-scroll"
         @scroll="onScroll"
         @scrollend="onScrollEnd"
       >
-        <v-progress-circular v-if="!initializedStore.initialized" class="ma-auto" color="primary" indeterminate />
+        <v-alert v-if="prefetchStore.loadFailed" type="error" variant="tonal" class="ma-auto">
+          无法加载图库，请稍后重试。
+          <template v-if="props.isolationId === 'mainId'" #append>
+            <v-btn variant="text" @click="collectionReloadStore.requestMainCollectionReload()">重试</v-btn>
+          </template>
+        </v-alert>
+        <v-progress-circular v-else-if="!initializedStore.initialized" class="ma-auto" color="primary" indeterminate />
         <Buffer
+          :key="prefetchStore.snapshotRevision"
           v-if="initializedStore.initialized && prefetchStore.dataLength > 0"
           :buffer-height="bufferHeight"
           :effective-scroll-top="effectiveScrollTop"

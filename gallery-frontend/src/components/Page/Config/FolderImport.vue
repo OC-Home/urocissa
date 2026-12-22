@@ -73,7 +73,7 @@ const statusSubtitle = computed(() => {
   }
 
   const finished = formatTime(status.value.finishedAt)
-  return finished ? `${label} at ${finished}` : label
+  return finished ? `${label} · ${finished}` : label
 })
 
 const stopPolling = () => {
@@ -152,9 +152,9 @@ onBeforeUnmount(() => {
 
 <template>
   <v-col cols="12">
-    <v-card border flat>
+    <v-card border rounded="lg" flat>
       <v-card-title class="font-weight-bold">一次性导入</v-card-title>
-      <v-divider thickness="4" variant="double"></v-divider>
+      <v-divider class="mb-2" />
 
       <v-list-item
         title="导入目录"

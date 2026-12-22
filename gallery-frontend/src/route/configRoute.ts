@@ -6,7 +6,7 @@ import 'vue-router'
 import ConfigPage from '@/components/Page/ConfigPage.vue'
 
 export const configRoute: RouteRecordRaw = {
-  path: '/config',
+  path: '/setting',
   component: ConfigPage,
   name: 'config',
 

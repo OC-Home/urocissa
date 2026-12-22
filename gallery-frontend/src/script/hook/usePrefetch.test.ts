@@ -247,6 +247,40 @@ describe('reactive collection prefetch', () => {
     expect(useTokenStore('subId').timestampToken).toBe('token-2')
   })
 
+  it('keeps gallery rows while loading and skips a reset for an unchanged snapshot', async () => {
+    const next = deferred<PrefetchReturn>()
+    const filter = ref('initial')
+    const route = reactive({
+      query: {}, params: {}, meta: { level: 1, baseName: 'home' }
+    }) as unknown as RouteLocationNormalizedLoadedGeneric
+    const store = usePrefetchStore('mainId')
+    const beforeSnapshotChange = vi.fn()
+    prefetchMock.mockResolvedValueOnce(snapshot(1)).mockReturnValueOnce(next.promise)
+      .mockResolvedValueOnce({ ...snapshot(2), token: 'renewed' })
+
+    scope.run(() => {
+      usePrefetch(filter, ref(1200), route, 'mainId', { beforeSnapshotChange })
+    })
+    await vi.advanceTimersByTimeAsync(100)
+    filter.value = 'next'
+    await vi.advanceTimersByTimeAsync(100)
+    expect(store.refreshing).toBe(true)
+    expect(store.timestamp).toBe(1)
+    expect(beforeSnapshotChange).toHaveBeenCalledOnce()
+
+    next.resolve(snapshot(2))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(store.timestamp).toBe(2)
+    expect(store.refreshing).toBe(false)
+    store.totalHeight = 987
+    filter.value = 'equivalent'
+    await vi.advanceTimersByTimeAsync(100)
+    expect(store.totalHeight).toBe(987)
+    expect(store.snapshotRevision).toBe(2)
+    expect(beforeSnapshotChange).toHaveBeenCalledTimes(2)
+    expect(useTokenStore('mainId').timestampToken).toBe('renewed')
+  })
+
   it('invalidates the visible snapshot when a throttled query request starts', async () => {
     const throttledRequest = deferred<PrefetchReturn>()
     const filter = ref<string | null>('old-filter')

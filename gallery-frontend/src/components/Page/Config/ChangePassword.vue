@@ -1,69 +1,3 @@
-<template>
-  <v-col cols="12">
-    <v-card border flat>
-      <v-card-title class="font-weight-bold">Change Password</v-card-title>
-      <v-divider thickness="4" variant="double"></v-divider>
-
-      <v-list-item
-        @click="enabled = !enabled"
-        title="Enable Password Protection"
-        subtitle="Turning this off makes your album public."
-      >
-        <template #append>
-          <v-switch v-model="enabled" @click.stop color="primary" hide-details inset></v-switch>
-        </template>
-      </v-list-item>
-
-      <v-divider></v-divider>
-      <v-list-item>
-        <v-text-field
-          class="pt-2"
-          v-model="oldPassword"
-          prepend-icon="mdi-lock-outline"
-          label="Current Password"
-          :type="showOldPassword ? 'text' : 'password'"
-          :append-inner-icon="showOldPassword ? 'mdi-eye' : 'mdi-eye-off'"
-          variant="outlined"
-          :placeholder="oldPasswordPlaceholder"
-          :rules="[rules.requiredIfAction]"
-          :disabled="!canInputOldPassword"
-          persistent-placeholder
-          density="compact"
-          @click:append-inner="showOldPassword = !showOldPassword"
-        ></v-text-field>
-      </v-list-item>
-      <v-list-item>
-        <v-text-field
-          class="pt-2"
-          prepend-icon="mdi-lock"
-          v-model="newPassword"
-          label="New Password"
-          :type="showNewPassword ? 'text' : 'password'"
-          :append-inner-icon="showNewPassword ? 'mdi-eye' : 'mdi-eye-off'"
-          variant="outlined"
-          :rules="[rules.requiredIfAction, rules.noLeadingTrailingSpaces]"
-          :disabled="!enabled"
-          persistent-placeholder
-          density="compact"
-          @click:append-inner="showNewPassword = !showNewPassword"
-        ></v-text-field
-      ></v-list-item>
-      <v-card-actions class="justify-end px-4 pb-4">
-        <v-btn
-          color="primary"
-          variant="flat"
-          :loading="loading"
-          :disabled="!isValidAction"
-          @click="savePassword"
-          class="text-none"
-        >
-          Save Changes
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-col>
-</template>
-
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import { updatePassword, getConfig } from '@/api/config'
@@ -109,8 +43,8 @@ const isValidAction = computed(() => {
 
 // UI Helpers
 const oldPasswordPlaceholder = computed(() => {
-  if (!hasExistingPassword.value) return 'Not required'
-  return isDisabling.value ? 'Required to disable password' : 'Required to verify identity'
+  if (!hasExistingPassword.value) return '无需填写'
+  return isDisabling.value ? '关闭密码保护前请验证当前密码' : '请输入当前密码以验证身份'
 })
 
 // --- Watchers & Lifecycle ---
@@ -132,13 +66,13 @@ watch(enabled, (val) => {
 const rules = {
   requiredIfAction: (v: string) => {
     return isOldPasswordRequired.value
-      ? !!v || 'Current password is required to save changes'
+      ? !!v || '保存更改前请输入当前密码'
       : true
   },
   noLeadingTrailingSpaces: (v: string) => {
     // Optional chaining safeguard
     if (!v) return true
-    return v === v.trim() || 'Do not use spaces at the beginning or end of the password.'
+    return v === v.trim() || '密码首尾不能包含空格。'
   }
 }
 
@@ -155,9 +89,10 @@ const savePassword = async () => {
 
     const newConfig = await getConfig()
     configStore.config = newConfig
+    hasPassword.value = newConfig.hasPassword
 
     messageStore.success(
-      isDisabling.value ? 'Password disabled successfully' : 'Password updated successfully'
+      isDisabling.value ? '密码保护已关闭' : '密码已更新'
     )
 
     // Reset local form state
@@ -169,3 +104,69 @@ const savePassword = async () => {
   loading.value = false
 }
 </script>
+
+<template>
+  <v-col cols="12">
+    <v-card border rounded="lg" flat>
+      <v-card-title class="font-weight-bold">访问密码</v-card-title>
+      <v-divider class="mb-2" />
+
+      <v-list-item
+        @click="enabled = !enabled"
+        title="启用密码保护"
+        subtitle="关闭后，任何能访问此网站的人都可以查看图库。"
+      >
+        <template #append>
+          <v-switch v-model="enabled" @click.stop color="primary" hide-details inset></v-switch>
+        </template>
+      </v-list-item>
+
+      <v-divider></v-divider>
+      <v-list-item>
+        <v-text-field
+          class="pt-2"
+          v-model="oldPassword"
+          prepend-icon="mdi-lock-outline"
+          label="当前密码"
+          :type="showOldPassword ? 'text' : 'password'"
+          :append-inner-icon="showOldPassword ? 'mdi-eye' : 'mdi-eye-off'"
+          variant="outlined"
+          :placeholder="oldPasswordPlaceholder"
+          :rules="[rules.requiredIfAction]"
+          :disabled="!canInputOldPassword"
+          persistent-placeholder
+          density="compact"
+          @click:append-inner="showOldPassword = !showOldPassword"
+        ></v-text-field>
+      </v-list-item>
+      <v-list-item>
+        <v-text-field
+          class="pt-2"
+          prepend-icon="mdi-lock"
+          v-model="newPassword"
+          label="新密码"
+          :type="showNewPassword ? 'text' : 'password'"
+          :append-inner-icon="showNewPassword ? 'mdi-eye' : 'mdi-eye-off'"
+          variant="outlined"
+          :rules="[rules.requiredIfAction, rules.noLeadingTrailingSpaces]"
+          :disabled="!enabled"
+          persistent-placeholder
+          density="compact"
+          @click:append-inner="showNewPassword = !showNewPassword"
+        ></v-text-field
+      ></v-list-item>
+      <v-card-actions class="justify-end px-4 pb-4">
+        <v-btn
+          color="primary"
+          variant="flat"
+          :loading="loading"
+          :disabled="!isValidAction"
+          @click="savePassword"
+          class="text-none"
+        >
+          保存更改
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-col>
+</template>

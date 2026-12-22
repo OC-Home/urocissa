@@ -30,7 +30,6 @@ export const useModalStore = (isolationId: IsolationId) =>
       showEditShareModal: boolean
       showDeleteShareModal: boolean
       showFolderImport: boolean
-      showSettingModal: boolean
       showShareLoginModal: boolean
       reindexContext: ReindexRequestContext | null
       timestampContext: TimestampContext | null
@@ -46,7 +45,6 @@ export const useModalStore = (isolationId: IsolationId) =>
       showEditShareModal: false,
       showDeleteShareModal: false,
       showFolderImport: false,
-      showSettingModal: false,
       showShareLoginModal: false,
       reindexContext: null,
       timestampContext: null

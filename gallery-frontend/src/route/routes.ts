@@ -9,13 +9,7 @@ import {
 import type { RouteLocationRaw } from 'vue-router'
 import 'vue-router'
 
-import HomeMain from '@/components/Page/HomePage.vue'
-import AllPage from '@/components/Page/AllPage.vue'
-import FavoritePage from '@/components/Page/FavoritePage.vue'
-import ArchivedPage from '@/components/Page/ArchivedPage.vue'
-import TrashedPage from '@/components/Page/TrashedPage.vue'
-import AlbumsPage from '@/components/Page/AlbumsPage.vue'
-import VideosPage from '@/components/Page/VideosPage.vue'
+import { galleryFilters, type GalleryRoute } from './galleryFilters'
 import { createRoute } from './createRoute'
 import { tagsRoute } from './tagsRoute'
 import { linksRoute } from './linksRoute'
@@ -40,41 +34,12 @@ const simpleRoutes: RouteRecordRaw[] = [
   loginRoute,
   shareRoute,
   configRoute,
+  { path: '/config', redirect: { name: 'config', query: { tab: 'server' } } },
   uploadRoute
 ]
 
-// ======================================
-// Create Routes Using the Helper Function
-// ======================================
-
-const homePageRoutes = createRoute('home', HomeMain)
-
-const allPageRoutes = createRoute('all', AllPage)
-
-const favoritePageRoutes = createRoute('favorite', FavoritePage)
-
-const archivedPageRoutes = createRoute('archived', ArchivedPage)
-
-const trashedPageRoutes = createRoute('trashed', TrashedPage)
-
-const albumsPageRoutes = createRoute('albums', AlbumsPage)
-
-const videosPageRoutes = createRoute('videos', VideosPage)
-
-// ======================================
-// Combine All Routes
-// ======================================
-
-const routes: RouteRecordRaw[] = [
-  ...simpleRoutes,
-  ...homePageRoutes,
-  ...allPageRoutes,
-  ...favoritePageRoutes,
-  ...archivedPageRoutes,
-  ...trashedPageRoutes,
-  ...albumsPageRoutes,
-  ...videosPageRoutes
-]
+const galleryRoutes = (Object.keys(galleryFilters) as GalleryRoute[]).flatMap(createRoute)
+const routes: RouteRecordRaw[] = [...simpleRoutes, ...galleryRoutes]
 
 // ======================================
 // Create and Export the Router Instance
@@ -95,20 +60,20 @@ router.afterEach((to) => {
       : undefined
 
   const baseTitleMap: Record<string, string> = {
-    home: 'Home',
-    all: 'All',
-    favorite: 'Favorites',
-    archived: 'Archived',
-    trashed: 'Trash',
-    albums: 'Albums',
-    videos: 'Videos',
-    album: 'Album',
-    tags: 'Tags',
-    links: 'Links',
-    login: 'Login',
-    share: 'Share',
-    config: 'Configuration',
-    upload: 'Upload'
+    home: '照片',
+    all: '全部项目',
+    favorite: '收藏',
+    archived: '归档',
+    trashed: '回收站',
+    albums: '相册',
+    videos: '视频',
+    album: '相册',
+    tags: '标签',
+    links: '分享链接',
+    login: '登录',
+    share: '分享',
+    config: '设置',
+    upload: '上传'
   }
 
   let baseTitle: string

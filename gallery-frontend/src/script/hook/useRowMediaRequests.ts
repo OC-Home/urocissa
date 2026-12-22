@@ -51,7 +51,7 @@ export function useRowMediaRequests(
   let generation = 0
 
   watch(
-    () => [row.value.start, row.value.end, prefetchStore.timestamp] as const,
+    [() => row.value.start, () => row.value.end, () => prefetchStore.timestamp],
     () => {
       generation += 1
     },

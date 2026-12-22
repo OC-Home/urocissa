@@ -95,12 +95,8 @@ export function handleDataWorkerReturn(dataWorker: Worker, isolationId: Isolatio
       //
       // Why: If the computed height (offset) is valid and new, we must propagate this delta
       // to all subsequent rows to ensure the virtual scroll total height remains accurate.
-      if (
-        timestampMatched &&
-        offsetNotComputed &&
-        subRowHeightScaleMatched &&
-        limitRatioMatched
-      ) {
+      if (!timestampMatched || !subRowHeightScaleMatched || !limitRatioMatched) return
+      if (offsetNotComputed) {
         offsetStore.offset.set(index, offset)
         row.offset = offsetStore.accumulatedOffset(row.rowIndex)
 

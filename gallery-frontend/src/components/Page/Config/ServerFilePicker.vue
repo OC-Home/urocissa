@@ -1,199 +1,3 @@
-<template>
-  <v-dialog
-    v-model="modelValue"
-    :fullscreen="isMobile"
-    :max-width="isMobile ? undefined : 600"
-    :height="isMobile ? undefined : 600"
-    scrollable
-    transition="dialog-bottom-transition"
-  >
-    <v-card :height="isMobile ? '100%' : 600" class="d-flex flex-column">
-      <div class="folder-picker-header border-b">
-        <div class="d-flex align-center ga-2 px-3 pt-3">
-          <v-btn
-            icon="mdi-arrow-left"
-            variant="text"
-            density="comfortable"
-            title="Go up"
-            :disabled="!currentPath"
-            @click="navigateUp"
-          />
-
-          <div class="path-breadcrumbs flex-grow-1 min-w-0">
-            <template v-if="breadcrumbs.length > 0">
-              <template
-                v-for="(item, index) in breadcrumbDisplayItems"
-                :key="getBreadcrumbDisplayKey(item, index)"
-              >
-                <v-menu v-if="item.kind === 'overflow'" location="bottom start">
-                  <template #activator="{ props: menuProps }">
-                    <v-btn
-                      v-bind="menuProps"
-                      icon="mdi-dots-horizontal"
-                      variant="text"
-                      density="comfortable"
-                      size="small"
-                      title="Show hidden folders"
-                    />
-                  </template>
-
-                  <v-list density="compact" class="breadcrumb-menu">
-                    <v-list-item
-                      v-for="crumb in hiddenBreadcrumbs"
-                      :key="crumb.path"
-                      :title="crumb.label"
-                      :subtitle="crumb.path"
-                      @click="navigateToPath(crumb.path)"
-                    />
-                  </v-list>
-                </v-menu>
-
-                <v-btn
-                  v-else
-                  variant="text"
-                  size="small"
-                  :class="[
-                    'breadcrumb-btn',
-                    'text-none',
-                    { 'breadcrumb-btn--fixed': isFixedBreadcrumb(item.crumb) }
-                  ]"
-                  :title="item.crumb.path"
-                  @click="navigateToPath(item.crumb.path)"
-                >
-                  {{ item.crumb.label }}
-                </v-btn>
-
-                <v-icon
-                  v-if="index < breadcrumbDisplayItems.length - 1"
-                  icon="mdi-chevron-right"
-                  size="small"
-                  class="text-medium-emphasis"
-                />
-              </template>
-            </template>
-            <v-btn
-              v-else
-              variant="text"
-              size="small"
-              class="breadcrumb-btn text-none"
-              @click="navigateToPath('')"
-            >
-              Root
-            </v-btn>
-          </div>
-
-          <v-btn
-            icon="mdi-close"
-            variant="text"
-            density="comfortable"
-            title="Close"
-            @click="modelValue = false"
-          />
-        </div>
-
-        <div class="px-3 pb-3 pt-2">
-          <v-text-field
-            v-model="currentPath"
-            placeholder="Path..."
-            hide-details
-            density="compact"
-            variant="outlined"
-            single-line
-            :error="!!errorMsg"
-            @keyup.enter="loadCurrentPath"
-          >
-            <template #append-inner>
-              <v-fade-transition>
-                <v-icon
-                  v-if="currentPath"
-                  icon="mdi-arrow-right"
-                  class="cursor-pointer"
-                  @click="loadCurrentPath"
-                />
-              </v-fade-transition>
-            </template>
-          </v-text-field>
-        </div>
-      </div>
-
-      <v-card-text class="pa-0 d-flex flex-column">
-        <v-list v-if="loading" disabled>
-          <v-skeleton-loader type="list-item@5" />
-        </v-list>
-
-        <v-empty-state
-          v-else-if="items.length === 0 && roots.length === 0"
-          :icon="emptyStateIcon"
-          title="No folders found"
-          :text="errorMsg || 'This folder has no subfolders.'"
-          class="ma-auto"
-        />
-
-        <v-list v-else lines="one" density="default">
-          <template v-if="isDefault && roots.length > 0">
-            <v-list-subheader>Drives / Roots</v-list-subheader>
-            <v-list-item
-              v-for="item in roots"
-              :key="item"
-              :value="item"
-              color="primary"
-              @click="navigateDown(item)"
-            >
-              <template #prepend>
-                <v-icon icon="mdi-harddisk" />
-              </template>
-              <v-list-item-title>{{ item }}</v-list-item-title>
-              <template #append>
-                <v-icon icon="mdi-chevron-right" size="small" />
-              </template>
-            </v-list-item>
-            <v-divider class="my-2" />
-            <v-list-subheader>Current Directory</v-list-subheader>
-          </template>
-
-          <v-list-item
-            v-for="item in items"
-            :key="item"
-            :value="item"
-            color="primary"
-            @click="navigateDown(item)"
-          >
-            <template #prepend>
-              <v-icon icon="mdi-folder" />
-            </template>
-
-            <v-list-item-title>
-              {{ getFolderName(item) }}
-            </v-list-item-title>
-
-            <template #append>
-              <v-icon icon="mdi-chevron-right" size="small" />
-            </template>
-          </v-list-item>
-        </v-list>
-      </v-card-text>
-
-      <v-divider />
-
-      <v-card-actions class="folder-picker-actions">
-        <div class="selected-path text-body-small text-medium-emphasis">
-          Selected:
-          <span class="text-high-emphasis">{{ selectedFolderLabel }}</span>
-        </div>
-
-        <v-btn
-          variant="tonal"
-          class="text-none"
-          @click="confirmSelection"
-          :disabled="!currentPath"
-        >
-          Select Folder
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
-</template>
-
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useDisplay } from 'vuetify'
@@ -240,7 +44,7 @@ const emptyStateIcon = computed(() => {
   return 'mdi-folder-open-outline'
 })
 
-const selectedPathLabel = computed(() => currentPath.value || 'Root')
+const selectedPathLabel = computed(() => currentPath.value || '根目录')
 const selectedFolderLabel = computed(() => getFolderName(currentPath.value) || selectedPathLabel.value)
 
 const breadcrumbs = computed<Breadcrumb[]>(() => buildBreadcrumbs(currentPath.value))
@@ -369,9 +173,9 @@ const loadItems = async (path: string) => {
     roots.value = []
     isDefault.value = false
     if (axios.isAxiosError(e) && e.response?.status === 404) {
-      errorMsg.value = 'Directory does not exist'
+      errorMsg.value = '目录不存在'
     } else {
-      errorMsg.value = 'Error listing directory'
+      errorMsg.value = '读取目录失败'
     }
   } finally {
     loading.value = false
@@ -458,6 +262,201 @@ watch(modelValue, (isOpen) => {
 })
 </script>
 
+<template>
+  <v-dialog
+    v-model="modelValue"
+    :fullscreen="isMobile"
+    :max-width="isMobile ? undefined : 600"
+    :height="isMobile ? undefined : 600"
+    scrollable
+    transition="dialog-bottom-transition"
+  >
+    <v-card :height="isMobile ? '100%' : 600" class="d-flex flex-column">
+      <div class="folder-picker-header border-b">
+        <div class="d-flex align-center ga-2 px-3 pt-3">
+          <v-btn
+            icon="mdi-arrow-left"
+            variant="text"
+            density="comfortable"
+            aria-label="返回上级目录"
+            :disabled="!currentPath"
+            @click="navigateUp"
+          />
+
+          <div class="path-breadcrumbs flex-grow-1 min-w-0">
+            <template v-if="breadcrumbs.length > 0">
+              <template
+                v-for="(item, index) in breadcrumbDisplayItems"
+                :key="getBreadcrumbDisplayKey(item, index)"
+              >
+                <v-menu v-if="item.kind === 'overflow'" location="bottom start">
+                  <template #activator="{ props: menuProps }">
+                    <v-btn
+                      v-bind="menuProps"
+                      icon="mdi-dots-horizontal"
+                      variant="text"
+                      density="comfortable"
+                      size="small"
+                      aria-label="显示折叠的目录"
+                    />
+                  </template>
+
+                  <v-list density="compact" class="breadcrumb-menu">
+                    <v-list-item
+                      v-for="crumb in hiddenBreadcrumbs"
+                      :key="crumb.path"
+                      :title="crumb.label"
+                      :subtitle="crumb.path"
+                      @click="navigateToPath(crumb.path)"
+                    />
+                  </v-list>
+                </v-menu>
+
+                <v-btn
+                  v-else
+                  variant="text"
+                  size="small"
+                  :class="[
+                    'breadcrumb-btn',
+                    'text-none',
+                    { 'breadcrumb-btn--fixed': isFixedBreadcrumb(item.crumb) }
+                  ]"
+                  :title="item.crumb.path"
+                  @click="navigateToPath(item.crumb.path)"
+                >
+                  {{ item.crumb.label }}
+                </v-btn>
+
+                <v-icon
+                  v-if="index < breadcrumbDisplayItems.length - 1"
+                  icon="mdi-chevron-right"
+                  size="small"
+                  class="text-medium-emphasis"
+                />
+              </template>
+            </template>
+            <v-btn
+              v-else
+              variant="text"
+              size="small"
+              class="breadcrumb-btn text-none"
+              @click="navigateToPath('')"
+            >
+              根目录
+            </v-btn>
+          </div>
+
+          <v-btn
+            icon="mdi-close"
+            variant="text"
+            density="comfortable"
+            aria-label="关闭"
+            @click="modelValue = false"
+          />
+        </div>
+
+        <div class="px-3 pb-3 pt-2">
+          <v-text-field
+            v-model="currentPath"
+            placeholder="输入路径"
+            hide-details
+            density="compact"
+            variant="outlined"
+            single-line
+            :error="!!errorMsg"
+            @keyup.enter="loadCurrentPath"
+          >
+            <template #append-inner>
+              <v-fade-transition>
+                <v-icon
+                  v-if="currentPath"
+                  icon="mdi-arrow-right"
+                  class="cursor-pointer"
+                  @click="loadCurrentPath"
+                />
+              </v-fade-transition>
+            </template>
+          </v-text-field>
+        </div>
+      </div>
+
+      <v-card-text class="pa-0 d-flex flex-column">
+        <v-list v-if="loading" disabled>
+          <v-skeleton-loader type="list-item@5" />
+        </v-list>
+
+        <v-empty-state
+          v-else-if="items.length === 0 && roots.length === 0"
+          :icon="emptyStateIcon"
+          title="未找到文件夹"
+          :text="errorMsg || '此目录没有子目录。'"
+          class="ma-auto"
+        />
+
+        <v-list v-else lines="one" density="default">
+          <template v-if="isDefault && roots.length > 0">
+            <v-list-subheader>磁盘和根目录</v-list-subheader>
+            <v-list-item
+              v-for="item in roots"
+              :key="item"
+              :value="item"
+              color="primary"
+              @click="navigateDown(item)"
+            >
+              <template #prepend>
+                <v-icon icon="mdi-harddisk" />
+              </template>
+              <v-list-item-title>{{ item }}</v-list-item-title>
+              <template #append>
+                <v-icon icon="mdi-chevron-right" size="small" />
+              </template>
+            </v-list-item>
+            <v-divider class="my-2" />
+            <v-list-subheader>当前目录</v-list-subheader>
+          </template>
+
+          <v-list-item
+            v-for="item in items"
+            :key="item"
+            :value="item"
+            color="primary"
+            @click="navigateDown(item)"
+          >
+            <template #prepend>
+              <v-icon icon="mdi-folder" />
+            </template>
+
+            <v-list-item-title>
+              {{ getFolderName(item) }}
+            </v-list-item-title>
+
+            <template #append>
+              <v-icon icon="mdi-chevron-right" size="small" />
+            </template>
+          </v-list-item>
+        </v-list>
+      </v-card-text>
+
+      <v-divider />
+
+      <v-card-actions class="folder-picker-actions">
+        <div class="selected-path text-body-small text-medium-emphasis">
+          已选择
+          <span class="text-high-emphasis">{{ selectedFolderLabel }}</span>
+        </div>
+
+        <v-btn
+          variant="tonal"
+          class="text-none"
+          @click="confirmSelection"
+          :disabled="!currentPath"
+        >
+          选择此文件夹
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
+</template>
 <style scoped>
 .folder-picker-header {
   flex: 0 0 auto;

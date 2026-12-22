@@ -1,3 +1,10 @@
+<script setup lang="ts">
+import HomeMain from '@/components/Home/HomeMain.vue'
+import PageTemplate from './PageLayout/PageTemplate.vue'
+
+defineProps<{ basicString: string }>()
+</script>
+
 <template>
   <PageTemplate preset="full">
     <template #content>
@@ -5,10 +12,3 @@
     </template>
   </PageTemplate>
 </template>
-
-<script setup lang="ts">
-import HomeMain from '@/components/Home/HomeMain.vue'
-import PageTemplate from './PageLayout/PageTemplate.vue'
-
-const basicString = 'and(archived:false, trashed:false)'
-</script>

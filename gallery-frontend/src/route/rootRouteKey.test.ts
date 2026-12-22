@@ -7,11 +7,20 @@ const common = {
 }
 
 describe('root route key', () => {
-  it('changes only for a different root page or worker topology', () => {
+  it('keeps the gallery mounted when switching collections', () => {
     const current = createRootRouteKey(common)
 
     expect(createRootRouteKey(common)).toBe(current)
-    expect(createRootRouteKey({ ...common, baseName: 'archived' })).not.toBe(current)
+    for (const baseName of ['all', 'favorite', 'archived', 'trashed', 'albums', 'videos']) {
+      expect(createRootRouteKey({ ...common, baseName })).toBe(current)
+    }
+  })
+
+  it('separates unrelated pages, public shares and worker topologies', () => {
+    const current = createRootRouteKey(common)
+    for (const baseName of ['share', 'login', 'config', 'links', 'tags', 'upload']) {
+      expect(createRootRouteKey({ ...common, baseName })).not.toBe(current)
+    }
     expect(createRootRouteKey({ ...common, concurrencyNumber: 8 })).not.toBe(current)
   })
 })

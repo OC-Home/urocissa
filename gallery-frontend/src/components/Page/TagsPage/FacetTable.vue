@@ -17,11 +17,11 @@ function selectValue(value: string): void {
 </script>
 
 <template>
-  <v-table hover class="facet-table">
+  <v-table hover class="facet-table border rounded-lg">
     <thead>
       <tr>
         <th scope="col">{{ props.valueLabel }}</th>
-        <th scope="col" class="facet-count-column text-end">Items</th>
+        <th scope="col" class="facet-count-column text-end">项目数</th>
       </tr>
     </thead>
     <tbody>
@@ -32,11 +32,13 @@ function selectValue(value: string): void {
         <td>
           <v-btn
             slim
+            max-width="100%"
+            :title="item.value"
             class="text-body-small"
             variant="tonal"
             @click="selectValue(item.value)"
           >
-            {{ item.value }}
+            <v-sheet color="transparent" class="text-truncate">{{ item.value }}</v-sheet>
           </v-btn>
         </td>
         <td class="text-end">{{ item.count }}</td>

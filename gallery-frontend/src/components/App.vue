@@ -1,33 +1,3 @@
-<template>
-  <v-app
-    :class="{ 'no-select': scrollbarStore.isDragging || scrollbarStoreInsideAlbum.isDragging }"
-    @dragstart.prevent
-    @dragover.prevent
-    @drop.prevent
-  >
-    <v-main class="h-screen">
-      <DropZoneModal v-if="!configStore.isMobile" />
-      <router-view v-slot="{ Component }" :key="routeKey">
-        <component :is="Component" />
-      </router-view> </v-main
-    ><!-- Keep persistent snackbars out of the overlay stack so ESC reaches active overlays. -->
-    <v-snackbar-queue
-      v-model="messageStore.queue"
-      timeout="2500"
-      :close-on-back="false"
-      :_disable-global-stack="true"
-    />
-    <EditTagsModal v-if="modalStore.showEditTagsModal" />
-    <EditAlbumsModal v-if="modalStore.showEditAlbumsModal" />
-    <EditBatchTagsModal v-if="modalStore.showBatchEditTagsModal" />
-    <EditBatchAlbumsModal v-if="modalStore.showBatchEditAlbumsModal" />
-    <UploadModal v-if="modalStore.showUploadModal && route.name !== 'upload'" />
-    <SettingModal v-if="modalStore.showSettingModal" />
-    <ReindexModal />
-    <EditTimestampModal v-if="modalStore.timestampContext !== null" />
-  </v-app>
-</template>
-
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
 import { computed, onBeforeMount } from 'vue'
@@ -42,7 +12,8 @@ import EditBatchTagsModal from '@/components/Modal/EditBatchTagsModal.vue'
 import UploadModal from '@/components/Modal/UploadModal.vue'
 import EditAlbumsModal from '@/components/Modal/EditAlbumsModal.vue'
 import EditBatchAlbumsModal from '@/components/Modal/EditBatchAlbumsModal.vue'
-import SettingModal from '@/components/Modal/SettingModal.vue'
+import HomeMainBar from '@/components/NavBar/HomeBars/HomeMainBar.vue'
+import Drawer from '@/components/Page/PageLayout/Drawer.vue'
 import ReindexModal from '@/components/Modal/Reindex/ReindexModal.vue'
 import EditTimestampModal from '@/components/Modal/Timestamp/EditTimestampModal.vue'
 import { useModalStore } from '@/store/modalStore'
@@ -56,8 +27,12 @@ const constStore = useConstStore('mainId')
 const configStore = useConfigStore('mainId')
 const route = useRoute()
 
-// Collection query changes update in place. Only a different root page or
-// worker topology replaces this route host.
+const showNavigation = computed(() => {
+  const page = route.meta.baseName
+  return route.matched.length > 0 && page !== 'share' && page !== 'login'
+})
+
+// Gallery filters share one host. Login and public shares own their layout.
 const routeKey = computed(() => {
   return createRootRouteKey({
     baseName: route.meta.baseName,
@@ -66,14 +41,49 @@ const routeKey = computed(() => {
 })
 
 onBeforeMount(async () => {
+  configStore.isMobile = isMobile()
   await constStore.loadSubRowHeightScale()
   await constStore.loadLimitRation()
   await constStore.loadShowInfo()
   await constStore.loadConcurrencyNumber()
   await constStore.loadShowFilenameChip()
-  configStore.isMobile = isMobile()
 })
 </script>
+
+<template>
+  <v-app
+    :class="{ 'no-select': scrollbarStore.isDragging || scrollbarStoreInsideAlbum.isDragging }"
+    @dragstart.prevent
+    @dragover.prevent
+    @drop.prevent
+  >
+    <Drawer v-if="showNavigation" />
+    <v-main class="h-screen">
+      <DropZoneModal v-if="!configStore.isMobile" />
+      <v-sheet v-if="showNavigation" class="d-flex flex-column h-100">
+        <HomeMainBar />
+        <v-sheet class="flex-grow-1 min-h-0">
+          <router-view :key="routeKey" />
+        </v-sheet>
+      </v-sheet>
+      <router-view v-else :key="routeKey" />
+    </v-main>
+    <!-- Keep persistent snackbars out of the overlay stack so ESC reaches active overlays. -->
+    <v-snackbar-queue
+      v-model="messageStore.queue"
+      timeout="2500"
+      :close-on-back="false"
+      :_disable-global-stack="true"
+    />
+    <EditTagsModal v-if="modalStore.showEditTagsModal" />
+    <EditAlbumsModal v-if="modalStore.showEditAlbumsModal" />
+    <EditBatchTagsModal v-if="modalStore.showBatchEditTagsModal" />
+    <EditBatchAlbumsModal v-if="modalStore.showBatchEditAlbumsModal" />
+    <UploadModal v-if="modalStore.showUploadModal && route.name !== 'upload'" />
+    <ReindexModal />
+    <EditTimestampModal v-if="modalStore.timestampContext !== null" />
+  </v-app>
+</template>
 
 <style>
 /* Disable native dragging on common elements across the app */

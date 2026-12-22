@@ -9,6 +9,8 @@ export const AliasSchema = z.object({
 })
 
 export const displayElementSchema = z.object({
+  sourceWidth: z.number().optional(),
+  sourceHeight: z.number().optional(),
   timestamp: z.number().optional(),
   displayWidth: z.number(),
   displayHeight: z.number(),

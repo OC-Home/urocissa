@@ -16,7 +16,6 @@ import { bindActionDispatch, createHandler } from 'typesafe-agent-events'
 import { fromDataWorker, toDataWorker } from './workerApi'
 import { z } from 'zod'
 import { setupWorkerAxiosInterceptor } from './workerAxiosInterceptor'
-import { clampRowDisplayRatios } from './thumbnailRatio'
 import { readJwtExpiration } from '@/script/utils/hashTokenExpiryRegistry'
 
 const shouldProcessBatch: number[] = []
@@ -239,14 +238,10 @@ async function fetchRow(
     row = structuredClone(row)
   }
 
-  if (limitRatio) {
-    row = clampRowDisplayRatios(row)
-  }
-
   // Setting row.topPixelAccumulated
   row.topPixelAccumulated = row.rowIndex * fixedBigRowHeight
 
-  row.rowHeight = layoutGalleryRow(row, windowWidth, subRowHeightScale)
+  row.rowHeight = layoutGalleryRow(row, windowWidth, subRowHeightScale, limitRatio)
   const offset = row.rowHeight - fixedBigRowHeight
 
   const rowWithOffset = rowWithOffsetSchema.parse({

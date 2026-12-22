@@ -103,7 +103,7 @@ onBeforeUnmount(() => {
 <template>
   <PageTemplate
     preset="card"
-    width="wide"
+    width="full"
     :fill-height="true"
     card-class="upload-page-card overflow-hidden w-100 rounded-lg bg-surface"
   >

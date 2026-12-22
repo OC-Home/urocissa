@@ -6,7 +6,7 @@ import { useCollectionStore } from '@/store/collectionStore'
 import { useFilterStore } from '@/store/filterStore'
 import { useConfigStore } from '@/store/configStore'
 import { usePrefetchStore } from '@/store/prefetchStore'
-import { useModalStore } from '@/store/modalStore'
+import ThumbnailSize from '@/components/Page/Config/ThumbnailSize.vue'
 import { useInitializedStore } from '@/store/initializedStore'
 import GalleryBrand from '@/components/Page/PageLayout/GalleryBrand.vue'
 import { galleryNavigation } from '@/components/Page/PageLayout/navigation'
@@ -33,7 +33,6 @@ import {
 } from '@/script/utils/gallerySort'
 
 const prefetchStore = usePrefetchStore('mainId')
-const modalStore = useModalStore('mainId')
 const configStore = useConfigStore('mainId')
 const initializedStore = useInitializedStore('mainId')
 const searchControl = shallowRef<InstanceType<typeof GallerySearchControl>>()
@@ -72,7 +71,7 @@ const existingSavedSearchNames = computed(() =>
 
 const title = computed(() => {
   const page = galleryNavigation.find(item => item.name === route.meta.baseName)
-  return page?.title ?? (isUploadPage.value ? '上传' : '服务器配置')
+  return page?.title ?? (isUploadPage.value ? '上传' : '设置')
 })
 const sorts = [
   { value: 'descending', title: '时间从新到旧', icon: 'mdi-sort-descending' },
@@ -185,6 +184,7 @@ watchEffect(() => {
         <AddPhotosMenu v-if="!isUploadPage" />
         <v-btn
           v-if="!smAndDown"
+          class="ms-4"
           :icon="vuetifyTheme.current.value.dark ? 'mdi-weather-sunny' : 'mdi-weather-night'"
           :aria-label="vuetifyTheme.current.value.dark ? '切换到浅色' : '切换到深色'"
           @click="constStore.toggleTheme(vuetifyTheme)"
@@ -214,7 +214,16 @@ watchEffect(() => {
             </v-list>
           </v-menu>
           <v-divider v-if="!smAndDown" vertical inset class="mx-2" />
-          <v-btn v-if="!smAndDown" icon="mdi-view-grid-outline" aria-label="显示设置" @click="modalStore.showSettingModal = true" />
+          <v-menu v-if="!smAndDown" :close-on-content-click="false" location="bottom end" width="340">
+            <template #activator="{ props }">
+              <v-btn v-bind="props" icon="mdi-view-grid-outline" aria-label="缩略图大小" />
+            </template>
+            <v-list rounded="lg">
+              <ThumbnailSize />
+              <v-divider />
+              <v-list-item to="/setting" title="全部显示设置" prepend-icon="mdi-cog-outline" />
+            </v-list>
+          </v-menu>
           <BtnCreateAlbum v-if="!smAndDown && savedSearchContext === 'albums' && !configStore.config?.readOnlyMode" v-model="loading" />
           <v-menu>
             <template #activator="{ props }">
@@ -223,8 +232,8 @@ watchEffect(() => {
             <v-list rounded="lg" slim>
               <v-list-item
                 prepend-icon="mdi-check-circle-outline" title="选择项目"
-                :disabled="!initializedStore.initialized || !prefetchStore.dataLength" @click="collectionStore.editModeOn = true" />
-              <v-list-item prepend-icon="mdi-cog-outline" title="显示设置" @click="modalStore.showSettingModal = true" />
+                :disabled="!initializedStore.initialized || prefetchStore.refreshing || !prefetchStore.dataLength" @click="collectionStore.editModeOn = true" />
+              <v-list-item prepend-icon="mdi-cog-outline" title="显示设置" to="/setting" />
             </v-list>
           </v-menu>
         </template>

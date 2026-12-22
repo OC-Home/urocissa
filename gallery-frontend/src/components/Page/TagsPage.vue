@@ -55,7 +55,6 @@ async function ensureScopeLoaded(scope: FacetSearchScope, force = false): Promis
   if (!force && state.data !== null) return
   if (state.pending !== null) return state.pending
 
-  state.data = null
   state.loading = true
   state.error = false
 
@@ -100,8 +99,7 @@ watch(
   { immediate: true }
 )
 
-onMounted(async () => {
-  if (!searchFacetStore.fetched) await searchFacetStore.fetchFacets()
+onMounted(() => {
   initializedStore.initialized = true
 })
 
@@ -111,73 +109,49 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <PageTemplate preset="card" width="pane" always-show-vertical-scrollbar>
+  <PageTemplate preset="card" width="full">
     <template #content>
-      <v-card-text class="pb-2 d-flex flex-column align-center">
-        <v-label
-          for="facet-scope-toggle"
-          text="Search scope"
-          class="text-subtitle-2 mb-2"
-        />
-        <v-btn-toggle
-          id="facet-scope-toggle"
-          :model-value="selectedScope"
-          mandatory
-          color="primary"
-          density="compact"
-          border
-          divided
-          rounded="lg"
-          aria-label="Facet search scope"
-          @update:model-value="setScope"
-        >
-          <v-btn value="all" width="112">All</v-btn>
-          <v-btn value="trashed" width="112">Trashed</v-btn>
-        </v-btn-toggle>
-      </v-card-text>
-
-      <v-row class="ma-0" density="comfortable">
-        <v-col v-if="currentState.loading" cols="12" class="pt-0">
-          <v-progress-linear indeterminate color="primary" aria-label="Loading facets" />
-        </v-col>
-
-        <v-col v-else-if="currentState.error" cols="12">
-          <v-alert type="error" variant="tonal" title="Unable to load facets">
-            Please try again.
-            <template #append>
-              <v-btn color="primary" variant="text" @click="retryCurrentScope">Retry</v-btn>
-            </template>
-          </v-alert>
-        </v-col>
-
-        <template v-else-if="currentFacets !== null">
-          <v-col cols="12">
-            <FacetTable
-              value-label="Tag"
-              :items="currentFacets.tags"
-              empty-text="No tags available"
-              @select="searchFacet('tag', $event)"
-            />
-          </v-col>
-
-          <v-col cols="12">
-            <FacetTable
-              value-label="Make"
-              :items="currentFacets.makes"
-              empty-text="No camera makes available"
-              @select="searchFacet('make', $event)"
-            />
-          </v-col>
-
-          <v-col cols="12">
-            <FacetTable
-              value-label="Model"
-              :items="currentFacets.models"
-              empty-text="No camera models available"
-              @select="searchFacet('model', $event)"
-            />
-          </v-col>
+      <v-tabs
+        :model-value="selectedScope"
+        color="primary"
+        class="border-b mb-4"
+        aria-label="搜索范围"
+        @update:model-value="setScope"
+      >
+        <v-tab value="all" prepend-icon="mdi-image-multiple-outline">图库</v-tab>
+        <v-tab value="trashed" prepend-icon="mdi-trash-can-outline">回收站</v-tab>
+      </v-tabs>
+      <v-progress-linear v-if="currentState.loading" indeterminate color="primary" aria-label="正在加载标签" />
+      <v-alert v-if="currentState.error" type="error" variant="tonal" title="标签加载失败">
+        <template #append>
+          <v-btn variant="text" @click="retryCurrentScope">重试</v-btn>
         </template>
+      </v-alert>
+      <v-row v-if="currentFacets" density="comfortable">
+        <v-col cols="12" lg="4">
+          <FacetTable
+            value-label="标签"
+            :items="currentFacets.tags"
+            empty-text="暂无标签"
+            @select="searchFacet('tag', $event)"
+          />
+        </v-col>
+        <v-col cols="12" sm="6" lg="4">
+          <FacetTable
+            value-label="相机品牌"
+            :items="currentFacets.makes"
+            empty-text="暂无相机品牌"
+            @select="searchFacet('make', $event)"
+          />
+        </v-col>
+        <v-col cols="12" sm="6" lg="4">
+          <FacetTable
+            value-label="相机型号"
+            :items="currentFacets.models"
+            empty-text="暂无相机型号"
+            @select="searchFacet('model', $event)"
+          />
+        </v-col>
       </v-row>
     </template>
   </PageTemplate>
