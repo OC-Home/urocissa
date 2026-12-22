@@ -21,6 +21,7 @@ const props = withDefaults(
     narrowActivator?: 'wide' | 'icon'
     showSaveAction?: boolean
     includeAlbumMediaType?: boolean
+    showAlbumMembership?: boolean
     desktopEndGap?: number
     desktopLayout?: 'flow' | 'center-quarter'
   }>(),
@@ -298,6 +299,7 @@ onUnmounted(clearBlurTimeout)
     v-model="showAdvancedSearch"
     :sort-order="props.sortOrder"
     :include-album-media-type="props.includeAlbumMediaType"
+    :show-album-membership="props.showAlbumMembership"
     @search="submitAdvancedSearch"
   />
 

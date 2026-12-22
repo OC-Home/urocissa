@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { generateJsonString } from '@/script/lexer/generateJson'
 import {
   buildAdvancedSearchFilter,
   createEmptyAdvancedSearchCriteria,
@@ -52,5 +53,24 @@ describe('advanced search filter builder', () => {
         criteria({ cameraMake: '  Canon  ', cameraModel: null, mediaType: 'image' })
       )
     ).toBe('and(make:"Canon", type:"image")')
+  })
+
+  it.each([
+    ['in-album', true],
+    ['no-album', false]
+  ] as const)('sends the %s filter without matching album records', (albumMembership, exists) => {
+    const filter = buildAdvancedSearchFilter(criteria({ albumMembership }))
+
+    expect(JSON.parse(generateJsonString(filter))).toEqual({
+      And: [{ Not: { ExtType: 'album' } }, { Album: exists }]
+    })
+  })
+
+  it('combines album membership with other media filters', () => {
+    expect(
+      buildAdvancedSearchFilter(
+        criteria({ tag: 'family', mediaType: 'video', albumMembership: 'in-album' })
+      )
+    ).toBe('and(tag:"family", type:"video", album:true)')
   })
 })

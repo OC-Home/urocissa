@@ -16,6 +16,7 @@ const props = withDefaults(
   defineProps<{
     sortOrder: GallerySortOrder
     includeAlbumMediaType?: boolean
+    showAlbumMembership?: boolean
   }>(),
   {
     includeAlbumMediaType: true
@@ -34,6 +35,11 @@ const criteria = reactive<AdvancedSearchCriteria>(
 const tagItems = computed(() => searchFacetStore.tags.map((facet) => facet.value))
 const makeItems = computed(() => searchFacetStore.makes.map((facet) => facet.value))
 const modelItems = computed(() => searchFacetStore.models.map((facet) => facet.value))
+const albumMembershipOptions = [
+  { value: 'all', label: '不限' },
+  { value: 'in-album', label: '已加入相册' },
+  { value: 'no-album', label: '未加入相册' }
+] as const
 
 function clearAll(): void {
   Object.assign(criteria, createEmptyAdvancedSearchCriteria())
@@ -160,10 +166,47 @@ function submitSearch(): void {
           <v-btn value="all" class="flex-1-1-0 px-1" min-width="0">全部</v-btn>
           <v-btn value="image" class="flex-1-1-0 px-1" min-width="0">照片</v-btn>
           <v-btn value="video" class="flex-1-1-0 px-1" min-width="0">视频</v-btn>
-          <v-btn v-if="props.includeAlbumMediaType" value="album" class="flex-1-1-0 px-1" min-width="0">
+          <v-btn
+            v-if="props.includeAlbumMediaType"
+            value="album"
+            :disabled="criteria.albumMembership !== 'all'"
+            class="flex-1-1-0 px-1"
+            min-width="0"
+          >
             相册
           </v-btn>
         </v-btn-toggle>
+
+        <template v-if="props.showAlbumMembership">
+          <v-label
+            id="advanced-album-membership-label"
+            text="相册归属"
+            class="text-title-small mt-4 mb-2"
+          />
+          <v-btn-toggle
+            v-model="criteria.albumMembership"
+            :disabled="criteria.mediaType === 'album'"
+            mandatory
+            color="primary"
+            border
+            divided
+            class="d-flex"
+            role="group"
+            aria-labelledby="advanced-album-membership-label"
+          >
+            <v-btn
+              v-for="option in albumMembershipOptions"
+              :key="option.value"
+              :value="option.value"
+              :aria-pressed="criteria.albumMembership === option.value"
+              :prepend-icon="criteria.albumMembership === option.value ? 'mdi-check' : undefined"
+              class="flex-1-1-0 px-1"
+              min-width="0"
+            >
+              {{ option.label }}
+            </v-btn>
+          </v-btn-toggle>
+        </template>
 
         <v-label
           for="advanced-sort-order-toggle"

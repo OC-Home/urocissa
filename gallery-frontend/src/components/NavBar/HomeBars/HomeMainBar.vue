@@ -175,6 +175,7 @@ watchEffect(() => {
           v-model="searchQuery"
           :sort-order="currentSortOrder"
           :can-save="canSaveCurrentSearch"
+          :show-album-membership="savedSearchContext !== 'albums'"
           :desktop-end-gap="0"
           narrow-activator="icon"
           separate-sort

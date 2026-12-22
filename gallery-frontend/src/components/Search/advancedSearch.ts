@@ -11,6 +11,7 @@ export interface AdvancedSearchCriteria {
   cameraMake: string | null
   cameraModel: string | null
   mediaType: AdvancedSearchMediaType
+  albumMembership: 'all' | 'in-album' | 'no-album'
   sortOrder: GallerySortOrder
 }
 
@@ -25,6 +26,7 @@ export function createEmptyAdvancedSearchCriteria(
     cameraMake: null,
     cameraModel: null,
     mediaType: 'all',
+    albumMembership: 'all',
     sortOrder
   }
 }
@@ -52,6 +54,13 @@ export function buildAdvancedSearchFilter(criteria: AdvancedSearchCriteria): str
 
   if (criteria.mediaType !== 'all') {
     parts.push(`type:${escapeAndWrap(criteria.mediaType)}`)
+  }
+
+  if (criteria.albumMembership !== 'all') {
+    if (criteria.mediaType === 'all' || criteria.mediaType === 'album') {
+      parts.push('not(type:"album")')
+    }
+    parts.push(`album:${criteria.albumMembership === 'in-album'}`)
   }
 
   if (parts.length === 0) return ''
