@@ -10,8 +10,8 @@ Urocissa is a self-hosted gallery designed to serve massive collections, capable
 - [Demo](#demo)
 - [Advantages](#advantages)
 - [Limitations](#limitations)
-- [Steps to Set Up and Use the App](#steps-to-set-up-and-use-the-app)
-- [Update](#update)
+- [Quick Setup](#quick-setup)
+- [Build from Source](#build-from-source-without-using-docker)
 
 ## Motivation
 
@@ -148,7 +148,14 @@ If you want to change the default port or configure a password, refer to the [Co
 
 ## Build from Source (Without Using Docker)
 
-If you prefer to build and install Urocissa from source, follow the relevant guide for your operating system:
+### Local development with Make
 
-- **Linux Users**: Refer to the instructions in [this guide](docs/LINUX.md).
-- **Windows Users**: Check out the instructions in [this guide](docs/WINDOWS.md).
+Install GNU Make, a recent Node.js 22.x release with npm, and the current stable Rust toolchain with Cargo. On Debian or Ubuntu, install the native build tools, OpenSSL headers, and FFmpeg (including `ffprobe`) with `sudo apt install make build-essential pkg-config libssl-dev ffmpeg`.
+
+From the repository root, run `make` for the target list, then `make init` to install the gallery frontend dependencies and fetch the locked Rust dependencies. Run `make run` to build the frontend and start the app at [http://127.0.0.1:5673](http://127.0.0.1:5673) with the default configuration. The backend creates `config.json` and initializes its local redb database on first launch. It uses the OS application data directory by default, or `gallery-backend` if there is already a `db` or `object` directory there.
+
+For development with hot reload, start `make dev-backend` in one terminal and `make dev-frontend` in another once the backend is ready. Open [http://localhost:5173](http://localhost:5173). Vite forwards API requests to `127.0.0.1:5673`, so keep the backend on port `5673` for this workflow.
+
+Run `make build` to build both parts, `make test` to run frontend and Rust tests, `make check` for type and compile checks, and `make lint` for frontend linting. The Makefile targets cover the gallery app. The separate Nuxt site has its own [setup instructions](gallery-site/README.md).
+
+For manual setup, see the [Linux guide](docs/LINUX.md) or the [Windows guide](docs/WINDOWS.md).
