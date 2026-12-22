@@ -156,6 +156,7 @@ mod tests {
             "/get/admins",
             "/get/prefetch",
             "/get/config/export",
+            "/get/video-preview/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             "/object/private/imported/ab/test.jpg",
             "/object/private/compressed/ab/test.mp4",
             "/new-api",
@@ -220,6 +221,14 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(session["user"]["username"], "admin");
+        assert_eq!(
+            client
+                .get("/get/video-preview/invalid")
+                .dispatch()
+                .await
+                .status(),
+            Status::BadRequest
+        );
         let csrf = Header::new("X-CSRF-Token", session["csrf"].as_str().unwrap().to_owned());
         assert_eq!(
             post("/post/logout")

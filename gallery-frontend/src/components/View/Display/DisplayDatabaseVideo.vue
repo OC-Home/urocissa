@@ -1,29 +1,8 @@
-<template>
-  <video
-    v-if="tokenReady"
-    controls
-    :autoplay="enableWatch !== false"
-    :src="getSrc(hash, false, 'mp4', database.updateAt)"
-    :style="{
-      width: `${database.width}px`,
-      height: `${database.height}px`,
-      maxWidth: '100%',
-      maxHeight: '100%'
-    }"
-    inline
-    ref="videoRef"
-    crossorigin="anonymous"
-  >
-    >
-  </video>
-</template>
-
 <script setup lang="ts">
 import { GalleryVideo, IsolationId } from '@type/types'
 import { useCurrentFrameStore } from '@/store/currentFrameStore'
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { getSrc } from '@utils/getter'
-import { useTokenStore } from '@/store/tokenStore'
+import { onBeforeUnmount, ref, watch } from 'vue'
+
 const props = defineProps<{
   isolationId: IsolationId
   hash: string
@@ -31,9 +10,6 @@ const props = defineProps<{
   enableWatch: boolean
 }>()
 
-const tokenReady = ref(false)
-
-const tokenStore = useTokenStore(props.isolationId)
 const currentFrameStore = useCurrentFrameStore(props.isolationId)
 
 const videoRef = ref<HTMLVideoElement | null>(null)
@@ -49,9 +25,20 @@ onBeforeUnmount(() => {
     currentFrameStore.video = null
   }
 })
-
-onMounted(async () => {
-  await tokenStore.tryRefreshAndStoreTokenToDb(props.database.id)
-  tokenReady.value = true
-})
 </script>
+
+<template>
+  <video
+    ref="videoRef"
+    controls
+    playsinline
+    :autoplay="enableWatch"
+    :src="`/get/video-preview/${hash}?updated_at=${database.updateAt}`"
+    :style="{
+      width: `${database.width}px`,
+      height: `${database.height}px`,
+      maxWidth: '100%',
+      maxHeight: '100%'
+    }"
+  />
+</template>

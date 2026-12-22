@@ -1,8 +1,10 @@
 use crate::public::constant::storage::get_data_path;
 use crate::public::error::{AppError, ErrorKind, ResultExt};
+use crate::public::structure::abstract_data::parse_thumbnail_stem;
 use crate::router::{
     AppResult, GuardResult,
     fairing::{
+        guard_auth::GuardAuth,
         guard_hash::{GuardHash, GuardHashOriginal},
         guard_share::GuardShare,
     },
@@ -17,6 +19,28 @@ mod mp4;
 pub enum CompressedFileResponse {
     Video(mp4::Video),
     NamedFile(NamedFile),
+}
+
+// Native video requests carry the administrator session cookie, including seeks.
+// Keep the URL extensionless so existing service workers leave it alone.
+#[get("/get/video-preview/<hash>")]
+pub async fn video_preview(_auth: GuardAuth, hash: &str) -> AppResult<mp4::Video> {
+    if hash.len() != 64 || parse_thumbnail_stem(hash).is_none() {
+        return Err(AppError::new(ErrorKind::InvalidInput, "Invalid video ID"));
+    }
+
+    let path = get_data_path()
+        .join("object/compressed")
+        .join(&hash[..2])
+        .join(format!("{hash}.mp4"));
+    mp4::Video::open(&path).await.map_err(|error| {
+        let kind = if error.kind() == std::io::ErrorKind::NotFound {
+            ErrorKind::NotFound
+        } else {
+            ErrorKind::IO
+        };
+        AppError::from_err(kind, error.into()).context("Failed to open compressed video preview")
+    })
 }
 
 #[get("/object/private/compressed/<file_path..>")]
