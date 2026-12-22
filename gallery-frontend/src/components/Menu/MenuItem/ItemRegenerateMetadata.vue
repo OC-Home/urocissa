@@ -1,6 +1,6 @@
 <template>
   <v-list-item prepend-icon="mdi-image-refresh-outline" @click="openReindexModal">
-    <v-list-item-title class="wrap">Reindex</v-list-item-title>
+    <v-list-item-title class="wrap">重建索引</v-list-item-title>
   </v-list-item>
 </template>
 
@@ -25,7 +25,7 @@ const messageStore = useMessageStore('mainId')
 
 const openReindexModal = () => {
   if (prefetchStore.timestamp === null) {
-    messageStore.error('The current gallery snapshot is not ready yet')
+    messageStore.error('图库数据尚未加载完成，请稍后重试。')
     return
   }
   const selection = normalizeSelection(props.indexList)

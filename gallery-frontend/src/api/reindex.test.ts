@@ -62,6 +62,6 @@ describe('reindex plan and status derivation', () => {
         },
         []
       )
-    ).rejects.toThrow('Select at least one reindex operation')
+    ).rejects.toThrow('请至少选择一项重建索引操作。')
   })
 })

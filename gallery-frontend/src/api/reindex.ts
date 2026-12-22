@@ -85,7 +85,7 @@ export const submitReindexJob = async (
   operations: readonly ReindexOperation[]
 ): Promise<ReindexJobAccepted> => {
   const normalized = normalizeReindexOperations(operations)
-  if (normalized.length === 0) throw new Error('Select at least one reindex operation')
+  if (normalized.length === 0) throw new Error('请至少选择一项重建索引操作。')
   const response = await axios.post<ReindexJobAccepted>('/put/reindex', {
     selection: context.selection,
     timestamp: context.timestamp,

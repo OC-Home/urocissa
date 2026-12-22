@@ -24,12 +24,12 @@ describe('gallery sort helpers', () => {
   it('provides state-specific icons and accessible action labels', () => {
     expect(getQuickSortPresentation('descending')).toEqual({
       icon: 'mdi-sort-descending',
-      ariaLabel: 'Currently sorted descending. Switch to ascending.'
+      ariaLabel: '当前为降序排列，点击切换为升序。'
     })
     expect(getQuickSortPresentation('ascending').icon).toBe('mdi-sort-ascending')
     expect(getQuickSortPresentation('random')).toEqual({
       icon: 'mdi-shuffle',
-      ariaLabel: 'Currently sorted randomly. Switch to descending.'
+      ariaLabel: '当前为随机排列，点击切换为降序。'
     })
   })
 })

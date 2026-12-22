@@ -14,7 +14,7 @@
     >
       <template #default="{ model: proxyModel, actions }">
         <v-card variant="elevated" retain-focus>
-          <template #title> Edit Tags </template>
+          <template #title> 编辑标签 </template>
           <template #text>
             <v-form v-model="formIsValid" @submit.prevent="submit" validate-on="input">
               <v-combobox
@@ -25,7 +25,7 @@
                 item-title="title"
                 item-value="value"
                 :items="allItems"
-                label="Tags"
+                label="标签"
                 closable-chips
                 variant="outlined"
                 autocomplete="off"
@@ -99,13 +99,13 @@ type ModelValue = string | ComboboxItem
 // They map to boolean flags (isFavorite / isArchived) on the data object and are
 // persisted via the `editFlags` API, not `editTags`.
 const FAVORITE_ITEM: ComboboxItem = {
-  title: 'Favorite',
+  title: '收藏',
   value: 'isFavorite',
   isFlag: true,
   icon: 'mdi-star'
 }
 const ARCHIVED_ITEM: ComboboxItem = {
-  title: 'Archived',
+  title: '归档',
   value: 'isArchived',
   isFlag: true,
   icon: 'mdi-archive-arrow-down'

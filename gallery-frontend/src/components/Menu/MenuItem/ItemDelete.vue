@@ -3,7 +3,7 @@
     prepend-icon="mdi-trash-can-outline"
     @click="setTrashed(props.indexList, true, isolationId)"
   >
-    <v-list-item-title class="wrap">Delete</v-list-item-title>
+    <v-list-item-title class="wrap">删除</v-list-item-title>
   </v-list-item>
 </template>
 <script lang="ts" setup>

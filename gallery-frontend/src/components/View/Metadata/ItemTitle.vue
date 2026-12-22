@@ -6,7 +6,7 @@
       </v-avatar>
     </template>
     <v-list-item-title :class="metadataTextClass">
-      {{ props.title ?? '(Untitled Album)' }}
+      {{ props.title ?? '未命名相册' }}
     </v-list-item-title>
   </v-list-item>
 </template>

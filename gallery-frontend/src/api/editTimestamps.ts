@@ -84,7 +84,7 @@ export function previewTimestamp(
 
 export function formatTimestamp(value: number, offset: number): string {
   const date = new Date(value + offset * 60_000)
-  return Number.isFinite(date.getTime()) ? date.toISOString().replace('T', ' ').replace('Z', '') : 'Invalid date'
+  return Number.isFinite(date.getTime()) ? date.toISOString().replace('T', ' ').replace('Z', '') : '无效日期'
 }
 
 export function parseTimestamp(local: string, offset: number): number {

@@ -1,5 +1,5 @@
 <template>
-  <v-btn icon="mdi-checkbox-intermediate-variant" @click="selectInverse"></v-btn>
+  <v-btn icon="mdi-checkbox-intermediate-variant" aria-label="反选" @click="selectInverse"></v-btn>
 </template>
 
 <script lang="ts" setup>

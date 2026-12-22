@@ -155,7 +155,7 @@ describe('route resource store', () => {
     await store.load('c'.repeat(64))
 
     expect(store.status).toBe('not-found')
-    expect(store.errorMessage).toBe('Item not found')
+    expect(store.errorMessage).toBe('找不到该媒体。')
     expect(useDataStore('detailId').data.size).toBe(0)
   })
 })

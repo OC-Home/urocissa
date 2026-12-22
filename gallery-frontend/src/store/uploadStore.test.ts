@@ -248,7 +248,7 @@ describe('upload queue store', () => {
       'x-share-password': 'secret'
     })
     expect(store.issueItems).toHaveLength(1)
-    expect(store.issueItems[0]?.errorReason).toBe('Unsupported file format')
+    expect(store.issueItems[0]?.errorReason).toBe('不支持的文件格式')
 
     store.clearCompleted()
     store.clearIssues()

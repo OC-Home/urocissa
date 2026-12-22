@@ -26,7 +26,7 @@ function openEditor() {
   const isolationId = getIsolationIdByRoute(route)
   const timestamp = usePrefetchStore(isolationId).timestamp
   if (item?.hash !== props.database.id || timestamp === null) {
-    useMessageStore('mainId').error('Reload this item before editing its timestamp.')
+    useMessageStore('mainId').error('请重新加载此媒体后再修改时间戳。')
     return
   }
   useModalStore('mainId').timestampContext = {
@@ -39,8 +39,7 @@ const formattedDate = computed(() => dater(props.database.timestamp))
 const formattedTime = computed(() => timer(props.database.timestamp))
 
 function timer(timestamp: number): string {
-  const locale = navigator.language
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat('zh-CN', {
     weekday: 'long',
     hour: 'numeric',
     minute: 'numeric',
@@ -55,7 +54,7 @@ function timer(timestamp: number): string {
 <template>
   <v-list-item
     :link="canEdit"
-    :aria-label="canEdit ? `Edit Timestamp: ${formattedDate} ${formattedTime}` : undefined"
+    :aria-label="canEdit ? `修改时间戳：${formattedDate} ${formattedTime}` : undefined"
     @click="openEditor"
   >
     <template #prepend>

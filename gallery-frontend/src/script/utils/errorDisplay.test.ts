@@ -27,6 +27,15 @@ describe('errorDisplay', () => {
   it('preserves unrelated server error messages', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
 
-    expect(errorDisplay(axiosErrorWithServerMessage('album not found'))).toBe('album not found')
+    expect(errorDisplay(axiosErrorWithServerMessage('Unexpected decoder state'))).toBe('Unexpected decoder state')
+  })
+
+  it('localizes a missing media error while keeping the requested ID', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const id = 'a'.repeat(64)
+
+    expect(errorDisplay(axiosErrorWithServerMessage(`Item not found for id '${id}'`))).toBe(
+      `找不到 ID 为 ${id} 的媒体。`
+    )
   })
 })

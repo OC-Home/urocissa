@@ -4,7 +4,7 @@
     <v-card
       variant="flat"
       class="w-100"
-      :title="`${collectionStore.selectedCount(prefetchStore.dataLength)} items`"
+      :title="`已选择 ${collectionStore.selectedCount(prefetchStore.dataLength)} 项`"
     >
     </v-card>
     <v-spacer></v-spacer>

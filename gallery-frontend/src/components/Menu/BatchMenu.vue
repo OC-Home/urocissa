@@ -2,7 +2,7 @@
 <template>
   <v-menu>
     <template #activator="{ props: MenuBtn }">
-      <v-btn v-bind="MenuBtn" icon="mdi-dots-vertical" aria-label="Batch actions"></v-btn>
+      <v-btn v-bind="MenuBtn" icon="mdi-dots-vertical" aria-label="批量操作"></v-btn>
     </template>
     <v-list>
       <!-- Conditional Set as Cover -->

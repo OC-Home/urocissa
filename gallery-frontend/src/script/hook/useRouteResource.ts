@@ -119,7 +119,7 @@ export function useResolvedRouteResource(
 
   const errorMessage = computed(() =>
     collectionMissResolved.value
-      ? 'This item is not available through this share link.'
+      ? '此分享链接无法访问该媒体。'
       : directStore?.errorMessage ?? null
   )
 

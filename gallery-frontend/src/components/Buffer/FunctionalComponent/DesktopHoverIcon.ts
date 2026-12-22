@@ -15,7 +15,7 @@ const DesktopHoverIcon: FunctionalComponent<DesktopIconWrapperProps> = (props) =
       class: 'child',
       role: 'button',
       tabindex: 0,
-      'aria-label': 'Select item',
+      'aria-label': '选择媒体',
       'data-testid': 'select-item',
       'data-item-index': props.index,
       style: {

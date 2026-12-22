@@ -117,7 +117,7 @@ function enqueueFilesForCurrentRoute(files: readonly File[]): void {
   const resolution = resolveUploadIngress(getUploadIngressContext())
   if (resolution.kind === 'blocked-route') return
   if (resolution.kind === 'blocked-share') {
-    messageStore.error('Public uploads are not allowed for this album share setting.')
+    messageStore.error('此相册的分享链接未开放上传权限。')
     return
   }
 
@@ -163,7 +163,7 @@ onUnmounted(() => {
         <div class="d-flex flex-column align-center">
           <v-icon size="128" icon="mdi-cloud-upload" class="mb-5" />
           <div class="mt-3 text-center" style="font-size: 2rem; font-weight: bold">
-            Drag and drop files here
+            将文件拖到此处上传
           </div>
         </div>
       </div>

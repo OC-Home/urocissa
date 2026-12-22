@@ -105,7 +105,7 @@ function submitSearch(): void {
         <v-text-field
           v-model="criteria.extension"
           label="文件扩展名"
-          placeholder="e.g. jpg, png, mp4"
+          placeholder="例如 jpg、png、mp4"
           variant="outlined"
           density="comfortable"
           clearable

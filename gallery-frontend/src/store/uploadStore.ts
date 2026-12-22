@@ -343,7 +343,7 @@ export const useUploadStore = (isolationId: IsolationId) =>
             status: supported ? 'pending' : 'error',
             loaded: 0,
             total: file.size,
-            errorReason: supported ? undefined : 'Unsupported file format',
+            errorReason: supported ? undefined : '不支持的文件格式',
             endedAt: supported ? undefined : now
           }
           this.items.push(item)

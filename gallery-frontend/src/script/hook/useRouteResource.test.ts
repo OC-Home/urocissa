@@ -238,7 +238,7 @@ describe('route resource resolver', () => {
 
     expect(resolved.status.value).toBe('unavailable')
     expect(resolved.errorMessage.value).toBe(
-      'This item is not available through this share link.'
+      '此分享链接无法访问该媒体。'
     )
 
     void resolved.retry()

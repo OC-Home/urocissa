@@ -30,8 +30,8 @@
         <v-icon size="48" color="warning">mdi-alert-circle-outline</v-icon>
       </div>
       <div class="text-left pl-4">
-        <div>This video is currently being processed.</div>
-        <div>Please check back later.</div>
+        <div>此视频正在处理中。</div>
+        <div>请稍后查看。</div>
       </div>
     </v-card>
   </div>

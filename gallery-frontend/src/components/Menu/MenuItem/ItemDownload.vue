@@ -1,6 +1,6 @@
 <template>
   <v-list-item prepend-icon="mdi-download" @click="downloadAllFiles">
-    <v-list-item-title class="wrap">Download</v-list-item-title>
+    <v-list-item-title class="wrap">下载</v-list-item-title>
   </v-list-item>
 </template>
 <script lang="ts" setup>

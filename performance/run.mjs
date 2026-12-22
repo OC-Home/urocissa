@@ -688,7 +688,7 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
       page,
       'POST',
       '/post/create_empty_album',
-      () => page.getByRole('button', { name: 'Create album' }).click()
+      () => page.getByRole('button', { name: '新建相册' }).click()
     )
     albumId = await response.text()
     await page.waitForURL(`**/albums/view/${albumId}/read`)
@@ -701,7 +701,7 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
   await phase('edit-album-title', async () => {
     const input = page
       .locator(
-        '.album-title-field input, input[placeholder="Add Title"], input[placeholder="Untitled"]',
+        '.album-title-field input, input[placeholder="添加标题"], input[placeholder="未命名相册"]',
       )
       .first()
     await input.waitFor({ state: 'visible' })
@@ -714,7 +714,7 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
   assertBenchmark(albumAudit.album?.title === editMarkers.albumTitle, 'album title was not persisted')
 
   await phase('edit-share-create', async () => {
-    await page.getByRole('button', { name: 'Share album' }).click()
+    await page.getByRole('button', { name: '分享相册' }).click()
     const dialog = page.getByRole('dialog').filter({ hasText: 'Share Settings' })
     await dialog.getByLabel('Link Description').fill(editMarkers.shareCreated)
     const response = await performAndWaitForApiResponse(
@@ -743,7 +743,7 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
   })
   shareAudit = await audit({ albumId, shareId })
   assertBenchmark(shareAudit.album?.share?.description === editMarkers.shareUpdated, 'share update was not persisted')
-  await page.getByRole('button', { name: 'Close dialog' }).click()
+  await page.getByRole('button', { name: '关闭对话框' }).click()
 
   await phase('edit-share-delete', async () => {
     await page.goto(`${baseUrl}/links`, { waitUntil: 'domcontentloaded' })
@@ -780,7 +780,7 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
   assertBenchmark(initialItem?.id === itemId, 'single-item audit did not find the selected media')
 
   await phase('edit-single-description', async () => {
-    await page.getByRole('button', { name: 'Show info' }).click()
+    await page.getByRole('button', { name: '显示详情' }).click()
     const description = page
       .locator(
         '[data-testid="edit-description"] textarea:not([readonly]), textarea[data-testid="edit-description"]:not([readonly]), .v-textarea textarea:not([readonly])',
@@ -801,22 +801,22 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
   assertBenchmark(itemAudit.item?.description === editMarkers.description, 'description was not persisted')
 
   await phase('edit-single-tag-add', async () => {
-    await openAction(page, 'Media actions', 'Edit Tags')
+    await openAction(page, '媒体操作', '编辑标签')
     const dialog = page.locator('#edit-tag-overlay')
-    await addComboboxValue(dialog.getByLabel('Tags'), editMarkers.singleTag)
+    await addComboboxValue(dialog.getByLabel('标签'), editMarkers.singleTag)
     await performDialogAndWaitForApiResponse(
       page,
       dialog,
       'PUT',
       '/put/edit_tag',
-      () => dialog.getByRole('button', { name: 'OK', exact: true }).click()
+      () => dialog.getByRole('button', { name: '确定', exact: true }).click()
     )
   })
   itemAudit = await audit({ itemId, markerTag: editMarkers.singleTag })
   assertBenchmark(itemAudit.item?.tags.includes(editMarkers.singleTag), 'single tag add was not persisted')
 
   await phase('edit-single-tag-remove', async () => {
-    await openAction(page, 'Media actions', 'Edit Tags')
+    await openAction(page, '媒体操作', '编辑标签')
     const dialog = page.locator('#edit-tag-overlay')
     await removeChip(dialog, editMarkers.singleTag)
     await performDialogAndWaitForApiResponse(
@@ -824,22 +824,22 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
       dialog,
       'PUT',
       '/put/edit_tag',
-      () => dialog.getByRole('button', { name: 'OK', exact: true }).click()
+      () => dialog.getByRole('button', { name: '确定', exact: true }).click()
     )
   })
   itemAudit = await audit({ itemId, markerTag: editMarkers.singleTag })
   assertBenchmark(!itemAudit.item?.tags.includes(editMarkers.singleTag) && itemAudit.marker.total === 0, 'single tag remove was not persisted')
 
   await phase('edit-single-album-add', async () => {
-    await openAction(page, 'Media actions', 'Edit Albums')
+    await openAction(page, '媒体操作', '编辑相册')
     const dialog = page.locator('#edit-album-overlay')
-    await selectComboboxOption(page, dialog.getByLabel('Albums'), editMarkers.albumTitle)
+    await selectComboboxOption(page, dialog.getByLabel('相册'), editMarkers.albumTitle)
     await performDialogAndWaitForApiResponse(
       page,
       dialog,
       'PUT',
       '/put/edit_album',
-      () => dialog.getByRole('button', { name: 'OK', exact: true }).click()
+      () => dialog.getByRole('button', { name: '确定', exact: true }).click()
     )
   })
   itemAudit = await audit({ itemId, albumId })
@@ -847,8 +847,8 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
 
   await phase('edit-single-album-remove', async () => {
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await page.getByRole('button', { name: 'Media actions' }).waitFor({ state: 'visible' })
-    await openAction(page, 'Media actions', 'Edit Albums')
+    await page.getByRole('button', { name: '媒体操作' }).waitFor({ state: 'visible' })
+    await openAction(page, '媒体操作', '编辑相册')
     const dialog = page.locator('#edit-album-overlay')
     await removeChip(dialog, editMarkers.albumTitle)
     await performDialogAndWaitForApiResponse(
@@ -856,14 +856,14 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
       dialog,
       'PUT',
       '/put/edit_album',
-      () => dialog.getByRole('button', { name: 'OK', exact: true }).click()
+      () => dialog.getByRole('button', { name: '确定', exact: true }).click()
     )
   })
   itemAudit = await audit({ itemId, albumId })
   assertBenchmark(!itemAudit.item?.albums.includes(albumId), 'single album remove was not persisted')
 
   await phase('edit-single-flags', async () => {
-    for (const name of ['Toggle favorite', 'Toggle favorite', 'Toggle archive', 'Toggle archive']) {
+    for (const name of ['切换收藏状态', '切换收藏状态', '切换归档状态', '切换归档状态']) {
       await performAndWaitForApiResponse(
         page,
         'PUT',
@@ -880,12 +880,12 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
   )
 
   await phase('edit-single-trash-restore', async () => {
-    await performActionAndWaitForApiResponse(page, 'Media actions', 'Delete', 'PUT', '/put/edit_flags')
+    await performActionAndWaitForApiResponse(page, '媒体操作', '删除', 'PUT', '/put/edit_flags')
     const deletedAudit = await audit({ itemId })
     assertBenchmark(deletedAudit.item?.isTrashed === true, 'single delete did not reach backend state')
     await navigateToCollection(`${baseUrl}/trashed/view/${itemId}`)
-    await page.getByRole('button', { name: 'Media actions' }).waitFor({ state: 'visible' })
-    await performActionAndWaitForApiResponse(page, 'Media actions', 'Restore', 'PUT', '/put/edit_flags')
+    await page.getByRole('button', { name: '媒体操作' }).waitFor({ state: 'visible' })
+    await performActionAndWaitForApiResponse(page, '媒体操作', '恢复', 'PUT', '/put/edit_flags')
   })
   itemAudit = await audit({ itemId })
   assertBenchmark(itemAudit.item?.isTrashed === initialItem.isTrashed, 'single trash flag was not restored')
@@ -901,15 +901,15 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
   )
 
   await phase('edit-batch-tag-add', async () => {
-    await openAction(page, 'Batch actions', 'Batch Edit Tags')
+    await openAction(page, '批量操作', '批量编辑标签')
     const dialog = page.locator('#batch-edit-tag-overlay')
-    await addComboboxValue(dialog.getByLabel('Add Tags'), editMarkers.batchTag)
+    await addComboboxValue(dialog.getByLabel('添加标签'), editMarkers.batchTag)
     await performDialogAndWaitForApiResponse(
       page,
       dialog,
       'PUT',
       '/put/edit_tag',
-      () => dialog.getByRole('button', { name: 'OK', exact: true }).click()
+      () => dialog.getByRole('button', { name: '确定', exact: true }).click()
     )
   })
   let batchAudit = await audit({ albumId, markerTag: editMarkers.batchTag })
@@ -917,23 +917,23 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
 
   await phase('edit-batch-favorite', async () => {
     await selectAllVisibleItems(page, expectedEditedHome)
-    await performActionAndWaitForApiResponse(page, 'Batch actions', 'Favorite', 'PUT', '/put/edit_flags')
+    await performActionAndWaitForApiResponse(page, '批量操作', '收藏', 'PUT', '/put/edit_flags')
   })
   batchAudit = await audit({ albumId, markerTag: editMarkers.batchTag })
   assertBenchmark(batchAudit.marker.favorite === selectedHome, 'batch favorite did not update every marked item')
 
   await phase('edit-batch-flags-clear', async () => {
     await selectAllVisibleItems(page, expectedEditedHome)
-    await openAction(page, 'Batch actions', 'Batch Edit Tags')
+    await openAction(page, '批量操作', '批量编辑标签')
     const dialog = page.locator('#batch-edit-tag-overlay')
-    const field = dialog.getByLabel('Remove Tags')
-    await selectComboboxOption(page, field, 'Favorite')
+    const field = dialog.getByLabel('移除标签')
+    await selectComboboxOption(page, field, '收藏')
     const selectedFlags = await field
       .locator('xpath=ancestor::*[contains(@class,"v-input")][1]')
       .locator('.v-chip')
       .allTextContents()
     assertBenchmark(
-      selectedFlags.some((value) => value.includes('Favorite')),
+      selectedFlags.some((value) => value.includes('收藏')),
       `batch flag clear selected unexpected chips: ${JSON.stringify(selectedFlags)}`
     )
     const response = await performDialogAndWaitForApiResponse(
@@ -941,7 +941,7 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
       dialog,
       'PUT',
       '/put/edit_flags',
-      () => dialog.getByRole('button', { name: 'OK', exact: true }).click()
+      () => dialog.getByRole('button', { name: '确定', exact: true }).click()
     )
     const payload = response.request().postDataJSON()
     assertBenchmark(
@@ -961,11 +961,11 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
 
   await phase('edit-batch-album-add', async () => {
     await selectAllVisibleItems(page, expectedEditedHome)
-    await openAction(page, 'Batch actions', 'Batch Edit Albums')
+    await openAction(page, '批量操作', '批量编辑相册')
     const dialog = page.locator('#batch-edit-album-overlay')
     await selectComboboxOption(
       page,
-      dialog.getByRole('combobox', { name: 'Add to Albums', exact: true }),
+      dialog.getByRole('combobox', { name: '添加到相册', exact: true }),
       editMarkers.albumTitle
     )
     await performDialogAndWaitForApiResponse(
@@ -973,7 +973,7 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
       dialog,
       'PUT',
       '/put/edit_album',
-      () => dialog.getByRole('button', { name: 'OK', exact: true }).click()
+      () => dialog.getByRole('button', { name: '确定', exact: true }).click()
     )
   })
   batchAudit = await audit({ albumId, markerTag: editMarkers.batchTag })
@@ -988,7 +988,7 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
   await phase('edit-album-cover', async () => {
     await navigateToCollection(`${baseUrl}/albums/view/${albumId}/read`)
     await selectFirstItem(page)
-    await performActionAndWaitForApiResponse(page, 'Batch actions', 'Set as Cover', 'PUT', '/put/set_album_cover')
+    await performActionAndWaitForApiResponse(page, '批量操作', '设为封面', 'PUT', '/put/set_album_cover')
   })
   albumAudit = await audit({ albumId })
   assertBenchmark(albumAudit.album?.cover != null, 'album cover was not persisted')
@@ -996,11 +996,11 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
   await phase('edit-batch-album-remove', async () => {
     await navigateToCollection(`${baseUrl}/home`)
     await selectAllVisibleItems(page, expectedEditedHome)
-    await openAction(page, 'Batch actions', 'Batch Edit Albums')
+    await openAction(page, '批量操作', '批量编辑相册')
     const dialog = page.locator('#batch-edit-album-overlay')
     await selectComboboxOption(
       page,
-      dialog.getByRole('combobox', { name: 'Remove from Albums', exact: true }),
+      dialog.getByRole('combobox', { name: '从相册移除', exact: true }),
       editMarkers.albumTitle
     )
     await performDialogAndWaitForApiResponse(
@@ -1008,7 +1008,7 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
       dialog,
       'PUT',
       '/put/edit_album',
-      () => dialog.getByRole('button', { name: 'OK', exact: true }).click()
+      () => dialog.getByRole('button', { name: '确定', exact: true }).click()
     )
   })
   batchAudit = await audit({ albumId, markerTag: editMarkers.batchTag })
@@ -1021,7 +1021,7 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
 
   await phase('edit-batch-trash', async () => {
     await selectAllVisibleItems(page, expectedEditedHome)
-    await performActionAndWaitForApiResponse(page, 'Batch actions', 'Delete', 'PUT', '/put/edit_flags')
+    await performActionAndWaitForApiResponse(page, '批量操作', '删除', 'PUT', '/put/edit_flags')
   })
   batchAudit = await audit({ albumId, markerTag: editMarkers.batchTag })
   assertBenchmark(batchAudit.marker.trashed === selectedHome, 'batch trash did not update every marked item')
@@ -1029,7 +1029,7 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
   await phase('edit-batch-restore', async () => {
     await navigateToCollection(`${baseUrl}/trashed`)
     await selectAllVisibleItems(page)
-    await performActionAndWaitForApiResponse(page, 'Batch actions', 'Restore', 'PUT', '/put/edit_flags')
+    await performActionAndWaitForApiResponse(page, '批量操作', '恢复', 'PUT', '/put/edit_flags')
   })
   batchAudit = await audit({ albumId, markerTag: editMarkers.batchTag })
   assertBenchmark(batchAudit.marker.trashed === 0, 'batch restore left marked items trashed')
@@ -1037,7 +1037,7 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
   await phase('edit-batch-archive', async () => {
     await navigateToCollection(`${baseUrl}/home`)
     await selectAllVisibleItems(page)
-    await performActionAndWaitForApiResponse(page, 'Batch actions', 'Archive', 'PUT', '/put/edit_flags')
+    await performActionAndWaitForApiResponse(page, '批量操作', '归档', 'PUT', '/put/edit_flags')
   })
   batchAudit = await audit({ albumId, markerTag: editMarkers.batchTag })
   assertBenchmark(batchAudit.marker.archived === selectedHome, 'batch archive did not update every marked item')
@@ -1045,16 +1045,16 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
   await phase('edit-batch-archive-clear', async () => {
     await navigateToCollection(`${baseUrl}/archived`)
     await selectAllVisibleItems(page)
-    await openAction(page, 'Batch actions', 'Batch Edit Tags')
+    await openAction(page, '批量操作', '批量编辑标签')
     const dialog = page.locator('#batch-edit-tag-overlay')
-    const field = dialog.getByLabel('Remove Tags')
-    await selectComboboxOption(page, field, 'Archived')
+    const field = dialog.getByLabel('移除标签')
+    await selectComboboxOption(page, field, '归档')
     const response = await performDialogAndWaitForApiResponse(
       page,
       dialog,
       'PUT',
       '/put/edit_flags',
-      () => dialog.getByRole('button', { name: 'OK', exact: true }).click()
+      () => dialog.getByRole('button', { name: '确定', exact: true }).click()
     )
     const payload = response.request().postDataJSON()
     assertBenchmark(
@@ -1071,15 +1071,15 @@ async function runBrowserJourney({ port, token, sampleDir, sampleIndex, headed, 
   await phase('edit-batch-tag-remove', async () => {
     await navigateToCollection(`${baseUrl}/home`)
     await selectAllVisibleItems(page)
-    await openAction(page, 'Batch actions', 'Batch Edit Tags')
+    await openAction(page, '批量操作', '批量编辑标签')
     const dialog = page.locator('#batch-edit-tag-overlay')
-    await addComboboxValue(dialog.getByLabel('Remove Tags'), editMarkers.batchTag)
+    await addComboboxValue(dialog.getByLabel('移除标签'), editMarkers.batchTag)
     await performDialogAndWaitForApiResponse(
       page,
       dialog,
       'PUT',
       '/put/edit_tag',
-      () => dialog.getByRole('button', { name: 'OK', exact: true }).click()
+      () => dialog.getByRole('button', { name: '确定', exact: true }).click()
     )
   })
   batchAudit = await audit({ albumId, markerTag: editMarkers.batchTag })
@@ -1255,18 +1255,18 @@ async function selectFirstItem(page) {
   const firstItem = imageContainer.getByTestId('gallery-item').first()
   await firstItem.waitFor({ state: 'visible' })
   await firstItem.getByTestId('select-item').dispatchEvent('click')
-  await page.getByText('1 items', { exact: true }).waitFor({ state: 'visible' })
+  await page.getByText('已选择 1 项', { exact: true }).waitFor({ state: 'visible' })
 }
 
 async function selectAllVisibleItems(page, expected = null) {
-  const clearSelection = page.getByRole('button', { name: 'Clear selection' })
+  const clearSelection = page.getByRole('button', { name: '清除选择' })
   if (await clearSelection.count()) await clearSelection.click()
   await selectFirstItem(page)
-  const selectAll = page.getByRole('button', { name: 'Select all' })
+  const selectAll = page.getByRole('button', { name: '全选' })
   if (await selectAll.count()) await selectAll.click()
-  const selectedText = page.getByText(/^\d+ items$/, { exact: true }).last()
+  const selectedText = page.getByText(/^已选择 \d+ 项$/, { exact: true }).last()
   await selectedText.waitFor({ state: 'visible' })
-  const selected = Number.parseInt((await selectedText.innerText()).split(' ', 1)[0], 10)
+  const selected = Number.parseInt((await selectedText.innerText()).split(' ')[1], 10)
   if (expected != null) {
     assertBenchmark(selected === expected, `select-all chose ${selected}; expected ${expected}`)
   }

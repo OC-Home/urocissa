@@ -1,5 +1,5 @@
 <template>
-  <v-btn icon="mdi-close" @click="collectionStore.leaveEdit"></v-btn>
+  <v-btn icon="mdi-close" aria-label="退出选择模式" @click="collectionStore.leaveEdit"></v-btn>
 </template>
 
 <script lang="ts" setup>

@@ -109,7 +109,7 @@ watch(
               class="album-title-field"
               data-testid="album-title"
               variant="plain"
-              :placeholder="titleModel === '' ? 'Untitled' : undefined"
+              :placeholder="titleModel === '' ? '未命名相册' : undefined"
               @blur="editTitle(props.album, titleModel)"
             />
           </v-card-title>
@@ -132,12 +132,12 @@ watch(
 
         <v-btn
           icon="mdi-share-variant"
-          aria-label="Share album"
+          aria-label="分享相册"
           @click="modalStore.showShareModal = true"
         />
         <v-btn
           icon="mdi-image-plus"
-          aria-label="Add album items"
+          aria-label="向相册添加媒体"
           @click="modalStore.showHomeTempModal = true"
         />
       </v-toolbar>

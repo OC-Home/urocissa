@@ -70,12 +70,7 @@ function handleShareError(error: AxiosError, stores: ReturnType<typeof getStores
 
   // 2. Handle 403: Link Expired / Access Denied
   if (status === 403) {
-    const displayMsg = errorDisplay(error)
-    messageStore.error(
-      displayMsg !== 'Unknown error occurred'
-        ? displayMsg
-        : 'Share link has expired or access is denied.'
-    )
+    messageStore.error(errorDisplay(error, '分享链接已过期或无权访问。'))
 
     if (!modalStore.showShareLoginModal) {
       shareStore.isLinkExpired = true
@@ -97,14 +92,12 @@ function handleGeneralError(error: AxiosError, stores: ReturnType<typeof getStor
       messageStore.error('资源授权已过期，请刷新后重试')
       break
 
-    case 403: {
-      const displayMsg = errorDisplay(error)
-      messageStore.error(displayMsg !== 'Unknown error occurred' ? displayMsg : 'Access denied.')
+    case 403:
+      messageStore.error(errorDisplay(error, '无权访问。'))
       break
-    }
 
     case 405:
-      messageStore.error('Read only mode is on.')
+      messageStore.error('当前处于只读模式。')
       break
 
     default: {

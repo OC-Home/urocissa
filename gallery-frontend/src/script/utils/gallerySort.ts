@@ -25,17 +25,17 @@ export function getQuickSortPresentation(
     case 'ascending':
       return {
         icon: 'mdi-sort-ascending',
-        ariaLabel: 'Currently sorted ascending. Switch to descending.'
+        ariaLabel: '当前为升序排列，点击切换为降序。'
       }
     case 'random':
       return {
         icon: 'mdi-shuffle',
-        ariaLabel: 'Currently sorted randomly. Switch to descending.'
+        ariaLabel: '当前为随机排列，点击切换为降序。'
       }
     case 'descending':
       return {
         icon: 'mdi-sort-descending',
-        ariaLabel: 'Currently sorted descending. Switch to ascending.'
+        ariaLabel: '当前为降序排列，点击切换为升序。'
     }
   }
 }

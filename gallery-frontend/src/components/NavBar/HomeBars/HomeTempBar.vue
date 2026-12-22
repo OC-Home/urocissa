@@ -6,7 +6,7 @@
         <v-card
           variant="flat"
           class="w-100"
-          :title="`Add ${collectionStore.selectedCount(prefetchStore.dataLength)} items to ${album.title?.trim() || 'Untitled'}`"
+          :title="`将 ${collectionStore.selectedCount(prefetchStore.dataLength)} 项添加到「${album.title?.trim() || '未命名相册'}」`"
         >
         </v-card>
         <v-spacer></v-spacer>
@@ -27,7 +27,7 @@
           class="ma-2 button button-submit"
           @click="submit"
         >
-          Add
+          添加
         </v-btn>
       </v-toolbar>
     </template>

@@ -16,16 +16,16 @@ const mode = defineModel<TimestampMode>('mode', { required: true })
 const interval = defineModel<string>('interval', { required: true })
 const unit = defineModel<number>('unit', { required: true })
 const modes = [
-  { value: 'reorder', label: 'Reorder', hint: 'Sort files by name or time; timestamps stay in fixed slots' },
-  { value: 'uniform', label: 'Uniform', hint: 'All items get the same timestamp' },
-  { value: 'incremental', label: 'Incremental', hint: 'Each item gets base + i × interval' },
-  { value: 'shift', label: 'Shift', hint: 'Pick an anchor, set its new time; all others shift by the same delta' }
+  { value: 'reorder', label: '重新排序', hint: '按文件名或时间排序，原有时间戳的位置固定' },
+  { value: 'uniform', label: '统一设置', hint: '为所有文件设置相同的时间戳' },
+  { value: 'incremental', label: '按间隔递增', hint: '从起始时间开始，每个文件比前一个晚一个设定间隔' },
+  { value: 'shift', label: '整体平移', hint: '为基准文件设置新时间，其他文件按相同的时间差调整' }
 ]
 const units = [
-  { title: 'Millisecond (ms)', value: 1 },
-  { title: 'Second (s)', value: 1000 },
-  { title: 'Minute (min)', value: 60_000 },
-  { title: 'Hour (h)', value: 3_600_000 }
+  { title: '毫秒（ms）', value: 1 },
+  { title: '秒（s）', value: 1000 },
+  { title: '分钟（min）', value: 60_000 },
+  { title: '小时（h）', value: 3_600_000 }
 ]
 </script>
 
@@ -37,7 +37,7 @@ const units = [
     density="compact"
     color="primary"
     class="mb-3"
-    aria-label="Timestamp mode"
+    aria-label="时间戳修改方式"
     :disabled="disabled"
   >
     <v-btn
@@ -53,7 +53,7 @@ const units = [
     </v-btn>
   </v-btn-toggle>
   <v-alert v-if="mode === 'reorder'" type="info" density="compact" variant="tonal">
-    Sort the table by filename or timestamp. Each file will receive the timestamp of its new position.
+    按文件名或时间戳对表格排序。每个文件将使用排序后所在位置的原时间戳。
   </v-alert>
   <template v-else>
     <TimestampDateForm
@@ -67,7 +67,7 @@ const units = [
       <v-col cols="5">
         <v-text-field
           v-model="interval"
-          label="Interval"
+          label="间隔"
           type="number"
           min="1"
           variant="outlined"
@@ -81,7 +81,7 @@ const units = [
         <v-select
           v-model="unit"
           :items="units"
-          label="Unit"
+          label="单位"
           variant="outlined"
           density="compact"
           :disabled="disabled"
@@ -90,20 +90,20 @@ const units = [
       </v-col>
       <v-col v-if="invalidInterval" cols="12">
         <v-alert type="error" density="compact" variant="tonal">
-          Enter a positive interval that keeps all dates in range.
+          请输入大于零的间隔，并确保所有日期都在有效范围内。
         </v-alert>
       </v-col>
     </v-row>
     <template v-if="mode === 'shift'">
       <v-alert v-if="!anchor" type="info" density="compact" variant="tonal">
-        Click a row in the table to select an anchor item.
+        点击表格中的一行，将该文件选为基准。
       </v-alert>
       <v-alert v-else type="success" density="compact" variant="tonal">
         <v-sheet color="transparent" class="text-body-medium text-break">
-          Anchor: <strong>{{ anchor.filename }}</strong>
+          基准文件： <strong>{{ anchor.filename }}</strong>
         </v-sheet>
         <v-sheet color="transparent" class="text-body-small">
-          Original: {{ formatTimestamp(anchor.timestamp, offset) }}
+          原始时间： {{ formatTimestamp(anchor.timestamp, offset) }}
         </v-sheet>
       </v-alert>
     </template>

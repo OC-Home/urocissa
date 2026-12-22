@@ -1,5 +1,5 @@
 <template>
-  <v-btn icon="mdi-download" @click="downloadAllFiles" class="wrap"></v-btn>
+  <v-btn icon="mdi-download" aria-label="下载所选媒体" @click="downloadAllFiles" class="wrap"></v-btn>
 </template>
 <script lang="ts" setup>
 import { useRoute } from 'vue-router'

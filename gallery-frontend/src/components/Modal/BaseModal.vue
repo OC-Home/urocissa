@@ -47,7 +47,7 @@ withDefaults(
             <v-btn
               v-if="!hideClose"
               icon="mdi-close"
-              aria-label="Close dialog"
+              aria-label="关闭对话框"
               variant="text"
               density="comfortable"
               :disabled="loading"

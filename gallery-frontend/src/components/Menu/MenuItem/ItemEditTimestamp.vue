@@ -14,7 +14,7 @@ function open() {
   const isolationId = getIsolationIdByRoute(route)
   const prefetch = usePrefetchStore(isolationId)
   if (prefetch.timestamp === null) {
-    useMessageStore('mainId').error('Refresh the gallery before editing timestamps.')
+    useMessageStore('mainId').error('请刷新图库后再修改时间戳。')
     return
   }
   const selection = normalizeSelection(props.indexList)
@@ -28,7 +28,7 @@ function open() {
     v-if="route.meta.baseName !== 'share' && config.config?.readOnlyMode !== true"
     prepend-icon="mdi-clock-edit-outline"
     data-testid="menu-batch-edit-timestamp"
-    title="Edit Timestamp"
+    title="修改时间戳"
     @click="open"
   />
 </template>

@@ -3,16 +3,16 @@
     <div class="metadata-content__scroll position-relative h-100">
       <div>
         <v-toolbar class="bg-surface">
-          <v-btn icon @click="toggleInfo">
+          <v-btn icon aria-label="关闭详情" @click="toggleInfo">
             <v-icon>mdi-close</v-icon>
           </v-btn>
-          <v-toolbar-title class="text-h5">Info</v-toolbar-title>
+          <v-toolbar-title class="text-h5">详情</v-toolbar-title>
           <v-btn
             v-if="!isShareMode"
             icon="mdi-content-copy"
             variant="text"
-            aria-label="Copy metadata as JSON"
-            title="Copy metadata as JSON"
+            aria-label="复制 JSON 格式的元数据"
+            title="复制 JSON 格式的元数据"
             @click="copyMetadataAsJson"
           />
         </v-toolbar>
@@ -35,7 +35,7 @@
             )
           "
           :placeholder="
-            !isShareMode && userDefinedDescriptionModel === '' ? 'Add description' : undefined
+            !isShareMode && userDefinedDescriptionModel === '' ? '添加说明' : undefined
           "
         />
       </v-card-item>
@@ -144,10 +144,10 @@ function toggleInfo() {
 async function copyMetadataAsJson(): Promise<void> {
   try {
     await copy(serializeMetadataAsJson(props.abstractData))
-    messageStore.success('Metadata copied as JSON.')
+    messageStore.success('已复制 JSON 格式的元数据。')
   } catch (error) {
     console.error('Failed to copy metadata as JSON:', error)
-    messageStore.error('Failed to copy metadata as JSON.')
+    messageStore.error('复制元数据失败。')
   }
 }
 

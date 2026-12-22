@@ -32,10 +32,10 @@ const normalizedExistingNames = computed(
 const normalizedName = computed(() => name.value.trim())
 const nameCharacterCount = computed(() => countCharacters(normalizedName.value))
 const nameError = computed<string | null>(() => {
-  if (normalizedName.value === '') return 'Name is required.'
-  if (nameCharacterCount.value > 80) return 'Name must be 80 characters or fewer.'
+  if (normalizedName.value === '') return '请输入名称。'
+  if (nameCharacterCount.value > 80) return '名称不能超过 80 个字符。'
   if (normalizedExistingNames.value.has(normalizedName.value.toLowerCase())) {
-    return 'This name is already in use.'
+    return '此名称已被使用。'
   }
   return null
 })
@@ -61,7 +61,7 @@ function submit(): void {
       <v-text-field
         v-model="name"
         autofocus
-        label="Name"
+        label="名称"
         variant="outlined"
         counter="80"
         :counter-value="countCharacters"
@@ -72,7 +72,7 @@ function submit(): void {
 
     <template #actions>
       <v-spacer />
-      <v-btn variant="text" :disabled="loading" @click="isOpen = false">Cancel</v-btn>
+      <v-btn variant="text" :disabled="loading" @click="isOpen = false">取消</v-btn>
       <v-btn
         prepend-icon="mdi-content-save-outline"
         color="primary"
@@ -81,7 +81,7 @@ function submit(): void {
         :disabled="!canSubmit"
         @click="submit"
       >
-        Save
+        保存
       </v-btn>
     </template>
   </BaseModal>

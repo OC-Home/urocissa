@@ -101,6 +101,6 @@ describe('saved search routes', () => {
   })
 
   it('keeps the required success snackbar copy stable', () => {
-    expect(SAVED_SEARCH_ADDED_MESSAGE).toBe('Saved search added to drawer.')
+    expect(SAVED_SEARCH_ADDED_MESSAGE).toBe('已将搜索保存到侧边栏。')
   })
 })

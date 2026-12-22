@@ -21,7 +21,7 @@
             v-model="titleModel"
             variant="underlined"
             @blur="editTitle(props.album, titleModel, isolationId)"
-            :placeholder="titleModel === '' ? 'Add Title' : undefined"
+            :placeholder="titleModel === '' ? '添加标题' : undefined"
           />
         </v-card-item>
 
@@ -31,7 +31,7 @@
               {{ `${dater(album.startTime)} ~ ${dater(album.endTime!)}` }}
             </v-list-item-title>
             <v-list-item-subtitle>
-              {{ `${album.itemCount} item${album.itemCount === 1 ? '' : 's'}` }} •
+              {{ `${album.itemCount} 项` }} •
               {{ filesize(album.itemSize) }}
             </v-list-item-subtitle>
           </v-list-item>
@@ -51,7 +51,7 @@
               }
             "
           >
-            Enter Album
+            打开相册
           </v-btn>
         </v-card-actions>
       </v-card>

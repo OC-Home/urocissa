@@ -2,19 +2,19 @@
   <v-dialog v-model="modalStore.showShareLoginModal" persistent max-width="400">
     <v-card variant="elevated" retain-focus rounded="xl">
       <template #title>
-        {{ shareStore.isLinkExpired ? 'Link Expired' : 'Password Required' }}
+        {{ shareStore.isLinkExpired ? '链接已过期' : '需要密码' }}
       </template>
 
       <template #text>
         <div v-if="shareStore.isLinkExpired">
-          This share link has expired and is no longer accessible.
+          此分享链接已过期，无法访问。
         </div>
 
         <div v-else>
-          <div>This share link is protected. Please enter the password to continue.</div>
+          <div>此分享链接受密码保护，请输入密码后继续。</div>
           <v-text-field
             v-model="password"
-            label="Password"
+            label="密码"
             type="password"
             variant="outlined"
             :error-messages="errorMessage"
@@ -33,7 +33,7 @@
         <v-card-actions>
           <v-spacer />
           <v-btn color="primary" variant="elevated" @click="submit" :loading="loading">
-            Unlock
+            解锁
           </v-btn>
         </v-card-actions>
       </template>
@@ -101,14 +101,14 @@ const submit = async () => {
 
       if (status === 403) {
         shareStore.isLinkExpired = true
-        messageStore.error('Link has expired.')
+        messageStore.error('分享链接已过期。')
       } else if (status === 401) {
-        errorMessage.value = 'Incorrect password'
+        errorMessage.value = '密码错误'
       } else {
-        errorMessage.value = 'Server error or invalid request.'
+        errorMessage.value = '服务器出错或请求无效。'
       }
     } else {
-      errorMessage.value = 'An unexpected error occurred.'
+      errorMessage.value = '发生意外错误，请重试。'
     }
   } finally {
     loading.value = false

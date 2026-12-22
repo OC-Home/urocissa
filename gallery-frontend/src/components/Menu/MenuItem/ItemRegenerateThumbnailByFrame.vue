@@ -1,6 +1,6 @@
 <template>
   <v-list-item prepend-icon="mdi-image-refresh-outline" @click="regenerateThumbnailByFrame">
-    <v-list-item-title class="wrap">Capture Frame as Thumb</v-list-item-title>
+    <v-list-item-title class="wrap">将当前帧设为缩略图</v-list-item-title>
   </v-list-item>
 </template>
 
@@ -37,7 +37,7 @@ const regenerateThumbnailByFrame = async () => {
 
         // Append the frame file
         formData.append('frame', currentFrameBlob)
-        messageStore.info('Regenerating thumbnail...')
+        messageStore.info('正在生成缩略图…')
 
         const response = await axios.put('/put/regenerate-thumbnail-with-frame', formData, {
           headers: {
@@ -45,7 +45,7 @@ const regenerateThumbnailByFrame = async () => {
           }
         })
 
-        messageStore.success('Regenerating thumbnail successfully')
+        messageStore.success('已更新缩略图。')
         console.log('Response:', response.data)
       }
     })

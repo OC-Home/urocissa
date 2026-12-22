@@ -12,25 +12,26 @@ const modalStore = useModalStore('mainId')
 
 const title = computed(() => {
   if (uploadStore.hasActiveWork) {
-    return `Uploading ${uploadStore.currentRunCompletedCount + 1} of ${uploadStore.currentRunTotalCount}`
+    return `正在上传第 ${uploadStore.currentRunCompletedCount + 1} / ${uploadStore.currentRunTotalCount} 个文件`
   }
-  if (uploadStore.currentRunErrorCount > 0) return 'Upload finished with errors'
-  return 'Upload complete'
+  if (uploadStore.currentRunErrorCount > 0) return '上传结束，部分文件未能上传'
+  return '上传完成'
 })
 
 const subtitle = computed(() => {
   const currentName = uploadStore.currentItem?.file.name
   if (currentName !== undefined) return currentName
-  return `${uploadStore.currentRunSuccessCount} succeeded · ${uploadStore.currentRunErrorCount} issues`
+  return `成功 ${uploadStore.currentRunSuccessCount} 个 · 异常 ${uploadStore.currentRunErrorCount} 个`
 })
 
 const remainingLabel = computed(() => {
   if (!uploadStore.hasActiveWork || uploadStore.remainingTime <= 0) return undefined
-  return `${humanizeDuration(uploadStore.remainingTime * 1000, {
+  return `预计剩余 ${humanizeDuration(uploadStore.remainingTime * 1000, {
+    language: 'zh_CN',
     units: ['h', 'm', 's'],
     largest: 1,
     round: true
-  })} remaining`
+  })}`
 })
 
 const statusIcon = computed(() => {
@@ -91,7 +92,7 @@ onUnmounted(() => {
 
     <v-card-actions class="justify-end px-4 pb-4">
       <v-btn variant="text" prepend-icon="mdi-format-list-bulleted" @click="showDetails">
-        Details
+        查看详情
       </v-btn>
       <v-btn
         v-if="uploadStore.hasActiveWork"
@@ -99,10 +100,10 @@ onUnmounted(() => {
         color="warning"
         @click="uploadStore.cancelAll"
       >
-        Cancel All
+        全部取消
       </v-btn>
       <v-btn v-else variant="outlined" @click="closePanel">
-        Close
+        关闭
       </v-btn>
     </v-card-actions>
   </v-card>

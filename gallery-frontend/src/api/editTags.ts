@@ -31,7 +31,7 @@ export async function editTags(
   const selectedIds = selectedCachedResourceIds(isolationId, selection)
 
   if (timestamp === null) {
-    messageStore.error('Cannot edit tags because timestamp is missing.')
+    messageStore.error('图库数据尚未加载完成，无法编辑标签。')
     return
   }
 
@@ -72,11 +72,11 @@ export async function editTags(
     } else {
       searchFacetStore.clearAll()
       void searchFacetStore.fetchFacets()
-      messageStore.error('Tags were updated, but the refreshed tag list was invalid. Reloading it.')
+      messageStore.error('标签已更新，但未能读取最新的标签列表，正在重新加载。')
       return { accepted: true }
     }
 
-    messageStore.success('Successfully edited tags.')
+    messageStore.success('已更新标签。')
     return { accepted: true }
   })
 

@@ -147,7 +147,7 @@ const tiles = computed<RenderTile[]>(() => {
       pending: isMedia && abstractData.pending,
       durationLabel: duration === undefined ? null : formatDuration(duration),
       filenameLabel: showFilenameChip ? filenameLabel : null,
-      albumLabel: abstractData?.type === 'album' ? (abstractData.title ?? 'Untitled') : null,
+      albumLabel: abstractData?.type === 'album' ? (abstractData.title ?? '未命名相册') : null,
       chipMaxWidth: `${(displayElement.displayWidth - 16) * 0.75}px`,
       tileClass,
       tileStyle: tileStyle + `left:${currentLeftPixel}px;top:${currentTopPixel + paddingPixel}px;`,
@@ -435,7 +435,7 @@ onBeforeUnmount(() => {
       data-testid="gallery-item"
       :data-item-index="tile.index"
       role="button"
-      aria-label="Open item"
+      aria-label="打开媒体"
       :class="tile.tileClass"
       :style="tile.tileStyle"
     >

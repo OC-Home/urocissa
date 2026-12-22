@@ -62,23 +62,23 @@ const overlayVisible = computed<boolean>({
 const errorTitle = computed(() => {
   switch (status.value) {
     case 'invalid':
-      return 'Invalid item ID'
+      return '无效的媒体 ID'
     case 'not-found':
-      return 'Item not found'
+      return '找不到该媒体'
     case 'unavailable':
-      return 'Item unavailable'
+      return '媒体不可用'
     case 'wrong-type':
-      return 'Item cannot be opened here'
+      return '无法在此处打开该媒体'
     default:
-      return 'Unable to load item'
+      return '无法加载媒体'
   }
 })
 
 const errorBody = computed(() => {
   if (status.value === 'wrong-type') {
-    return 'This route only accepts an image or video.'
+    return '此页面只能打开图片或视频。'
   }
-  return errorMessage.value ?? 'The item could not be loaded. Please try again.'
+  return errorMessage.value ?? '无法加载媒体，请重试。'
 })
 
 function leave(): void {
@@ -142,7 +142,7 @@ onBeforeRouteLeave(() =>
       class="h-100 w-100 d-flex flex-column align-center justify-center ga-4"
     >
       <v-progress-circular indeterminate color="primary" size="64" />
-      <span class="text-body-1">Loading item…</span>
+      <span class="text-body-1">正在加载媒体…</span>
     </v-sheet>
 
     <v-sheet
@@ -159,11 +159,11 @@ onBeforeRouteLeave(() =>
         class="w-100"
       >
         <p class="mb-2">{{ errorBody }}</p>
-        <p class="text-body-2 text-break mb-4">Requested ID: {{ hash }}</p>
+        <p class="text-body-2 text-break mb-4">请求的 ID： {{ hash }}</p>
         <v-btn color="primary" variant="flat" class="me-2" @click="retryLoad">
-          Retry
+          重试
         </v-btn>
-        <v-btn variant="text" @click="leave">Leave</v-btn>
+        <v-btn variant="text" @click="leave">返回</v-btn>
       </v-alert>
     </v-sheet>
   </v-overlay>

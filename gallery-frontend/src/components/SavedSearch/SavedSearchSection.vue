@@ -63,7 +63,7 @@ async function renameSearch(name: string): Promise<void> {
 
   showRenameDialog.value = false
   renamingSearch.value = null
-  messageStore.success('Search renamed.')
+  messageStore.success('已重命名保存的搜索。')
 }
 
 function openDeleteDialog(search: SavedSearch): void {
@@ -87,7 +87,7 @@ async function deleteSearch(): Promise<void> {
 
   showDeleteDialog.value = false
   deletingSearch.value = null
-  messageStore.success('Search deleted.')
+  messageStore.success('已删除保存的搜索。')
 }
 
 async function applyDraggedOrder(ids: string[]): Promise<void> {
@@ -155,7 +155,7 @@ onBeforeUnmount(() => {
     data-testid="saved-search-list"
     :data-drag-delay="dragTiming.delay"
     :data-drag-delay-on-touch-only="dragTiming.delayOnTouchOnly"
-    aria-label="Saved searches"
+    aria-label="已保存的搜索"
   >
     <v-list-item
       v-for="search in savedSearchStore.searches"
@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
       :to="createSavedSearchLocation(search)"
       :active="isSavedSearchActive(search, route)"
       :title="search.name"
-      :aria-label="`${search.name}. Drag to reorder.`"
+      :aria-label="`${search.name}，拖动可调整顺序`"
       class="saved-search-item"
       prepend-icon="mdi-bookmark-outline"
       slim
@@ -179,7 +179,7 @@ onBeforeUnmount(() => {
               icon="mdi-dots-vertical"
               size="x-small"
               variant="text"
-              :aria-label="`Manage ${search.name}`"
+              :aria-label="`管理已保存的搜索「${search.name}」`"
               :disabled="interactionDisabled"
               @click.prevent.stop
             />
@@ -188,12 +188,12 @@ onBeforeUnmount(() => {
           <v-list density="compact">
             <v-list-item
               prepend-icon="mdi-pencil-outline"
-              title="Rename"
+              title="重命名"
               @click="openRenameDialog(search)"
             />
             <v-list-item
               prepend-icon="mdi-delete-outline"
-              title="Delete"
+              title="删除"
               base-color="error"
               @click="openDeleteDialog(search)"
             />
@@ -206,7 +206,7 @@ onBeforeUnmount(() => {
   <SavedSearchNameDialog
     v-if="renamingSearch !== null"
     v-model="showRenameDialog"
-    title="Rename Search"
+    title="重命名已保存的搜索"
     :initial-name="renamingSearch.name"
     :existing-names="renameExistingNames"
     :loading="savedSearchStore.mutating"

@@ -14,7 +14,7 @@
     >
       <template #default="{ model: proxyModel, actions }">
         <v-card variant="elevated" retain-focus>
-          <template #title>Edit Albums</template>
+          <template #title>编辑相册</template>
 
           <template #text>
             <v-form v-model="formIsValid" @submit.prevent="submit" validate-on="input">
@@ -25,7 +25,7 @@
                 :items="albumItems"
                 item-title="displayName"
                 item-value="albumId"
-                label="Albums"
+                label="相册"
                 variant="outlined"
                 closable-chips
                 return-object
@@ -50,7 +50,7 @@
                         />
                       </v-list-item-action>
 
-                      <v-list-item-title class="wrap"> Create New Album </v-list-item-title>
+                      <v-list-item-title class="wrap"> 新建相册 </v-list-item-title>
                     </template>
                   </v-list-item>
                   <v-divider />
@@ -76,7 +76,7 @@
                         />
                       </v-list-item-action>
 
-                      <v-list-item-title class="wrap"> Create New Album </v-list-item-title>
+                      <v-list-item-title class="wrap"> 新建相册 </v-list-item-title>
                     </template>
                   </v-list-item>
                 </template>

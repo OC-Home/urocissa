@@ -1,5 +1,5 @@
 <template>
-  <v-btn icon="mdi-checkbox-intermediate" aria-label="Select all" @click="selectAll"></v-btn>
+  <v-btn icon="mdi-checkbox-intermediate" aria-label="全选" @click="selectAll"></v-btn>
 </template>
 
 <script lang="ts" setup>

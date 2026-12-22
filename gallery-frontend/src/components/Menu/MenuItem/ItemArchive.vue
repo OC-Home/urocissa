@@ -3,7 +3,7 @@
     prepend-icon="mdi-archive-arrow-down"
     @click="setArchived(props.indexList, true, isolationId)"
   >
-    <v-list-item-title class="wrap">Archive</v-list-item-title>
+    <v-list-item-title class="wrap">归档</v-list-item-title>
   </v-list-item>
 </template>
 

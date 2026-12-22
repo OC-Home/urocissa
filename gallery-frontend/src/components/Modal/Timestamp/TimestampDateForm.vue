@@ -15,9 +15,9 @@ function fillNow() {
 
 <template>
   <v-sheet color="transparent" class="d-flex flex-wrap align-center ga-2 mb-3">
-    <v-sheet color="transparent" class="text-title-medium">Set Timestamp</v-sheet>
+    <v-sheet color="transparent" class="text-title-medium">设置时间戳</v-sheet>
     <v-btn size="small" variant="tonal" rounded class="text-label-medium" :disabled="disabled" @click="fillNow">
-      Fill Current Time
+      填入当前时间
     </v-btn>
   </v-sheet>
   <v-row density="comfortable">
@@ -40,7 +40,7 @@ function fillNow() {
     :model-value="offset"
     :items="zones"
     :filter-keys="['title', 'raw.search']"
-    label="Timezone"
+    label="时区"
     variant="outlined"
     density="compact"
     hide-details
@@ -51,6 +51,6 @@ function fillNow() {
     <template #selection="{ item }">{{ item.offsetLabel }}</template>
   </v-autocomplete>
   <v-alert v-if="invalid" type="error" variant="tonal" density="compact" class="mt-3">
-    Check the date and time. All results must be within UTC years 1–9999.
+    请检查日期和时间。所有结果必须在 UTC 公元 1 至 9999 年之间。
   </v-alert>
 </template>

@@ -24,7 +24,7 @@
         :size="metadataChipSize"
         link
         @click="openEditAlbumsModal"
-        >edit</v-chip
+        >编辑</v-chip
       >
     </div>
   </v-list-item>

@@ -40,7 +40,7 @@ export async function editFlags(
   const selectedIds = selectedCachedResourceIds(isolationId, selection)
 
   if (timestamp === null) {
-    messageStore.error('Cannot edit flags because timestamp is missing.')
+    messageStore.error('图库数据尚未加载完成，无法更新状态。')
     return
   }
 
@@ -83,7 +83,7 @@ export async function editFlags(
       })
     }
 
-    messageStore.success('Successfully updated.')
+    messageStore.success('已更新。')
     return true
   })
 

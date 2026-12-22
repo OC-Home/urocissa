@@ -1,6 +1,6 @@
 <template>
   <v-list-item prepend-icon="mdi-star" @click="setFavorite(props.indexList, true, isolationId)">
-    <v-list-item-title class="wrap">Favorite</v-list-item-title>
+    <v-list-item-title class="wrap">收藏</v-list-item-title>
   </v-list-item>
 </template>
 

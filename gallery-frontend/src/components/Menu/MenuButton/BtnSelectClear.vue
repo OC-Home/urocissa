@@ -1,5 +1,5 @@
 <template>
-  <v-btn icon="mdi-checkbox-blank-outline" aria-label="Clear selection" @click="selectClear"></v-btn>
+  <v-btn icon="mdi-checkbox-blank-outline" aria-label="清除选择" @click="selectClear"></v-btn>
 </template>
 
 <script lang="ts" setup>

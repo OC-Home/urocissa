@@ -46,7 +46,7 @@ const ChipsContainer: FunctionalComponent<ChipsContainerProps> = (props) => {
   // Album type
   chips.push(
     h(AlbumChip, {
-      label: data.title ?? 'Untitled',
+      label: data.title ?? '未命名相册',
       maxWidth: maxWidth
     })
   )

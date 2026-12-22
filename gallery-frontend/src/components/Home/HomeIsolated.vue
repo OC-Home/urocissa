@@ -46,21 +46,21 @@ const isolatedHomeKey = computed(() => `isolated-${hash.value}`)
 const errorTitle = computed(() => {
   switch (status.value) {
     case 'invalid':
-      return 'Invalid item ID'
+      return '无效的媒体 ID'
     case 'not-found':
-      return 'Item not found'
+      return '找不到该媒体'
     case 'wrong-type':
-      return 'This item is not an album'
+      return '该项目不是相册'
     default:
-      return 'Unable to load album'
+      return '无法加载相册'
   }
 })
 
 const errorBody = computed(() => {
   if (status.value === 'wrong-type') {
-    return 'The reader route requires its parent item to be an album.'
+    return '只有相册可以在此页面打开。'
   }
-  return errorMessage.value ?? 'The album could not be loaded. Please try again.'
+  return errorMessage.value ?? '无法加载相册，请重试。'
 })
 
 function leave(): void {
@@ -102,7 +102,7 @@ function retryLoad(): void {
       style="inset: 0"
     >
       <v-progress-circular indeterminate color="primary" size="64" />
-      <span class="text-body-1">Loading album…</span>
+      <span class="text-body-1">正在加载相册…</span>
     </v-sheet>
 
     <v-sheet
@@ -120,7 +120,7 @@ function retryLoad(): void {
         class="w-100"
       >
         <p class="mb-2">{{ errorBody }}</p>
-        <p class="text-body-2 text-break mb-4">Requested ID: {{ hash }}</p>
+        <p class="text-body-2 text-break mb-4">请求的 ID： {{ hash }}</p>
         <v-btn
           v-if="status !== 'wrong-type'"
           color="primary"
@@ -128,9 +128,9 @@ function retryLoad(): void {
           class="me-2"
           @click="retryLoad"
         >
-          Retry
+          重试
         </v-btn>
-        <v-btn variant="text" @click="leave">Leave</v-btn>
+        <v-btn variant="text" @click="leave">返回</v-btn>
       </v-alert>
     </v-sheet>
   </v-overlay>

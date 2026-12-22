@@ -1,6 +1,6 @@
 <template>
   <v-list-item prepend-icon="mdi-trash-can-outline" @click="deleteData">
-    <v-list-item-title class="wrap">Permanently Delete</v-list-item-title>
+    <v-list-item-title class="wrap">永久删除</v-list-item-title>
   </v-list-item>
 </template>
 
@@ -57,7 +57,7 @@ const deleteData = async () => {
     if (affectedCollections.has('subId')) {
       collectionReloadStore.requestSubCollectionReload()
     }
-    messageStore.success('Successfully deleted data.')
+    messageStore.success('已永久删除所选媒体。')
     if (routeResourceId !== undefined && selectedIds.includes(routeResourceId)) router.back()
   })
 }

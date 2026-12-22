@@ -1,7 +1,7 @@
 <template>
   <v-btn
     icon="mdi-book-plus"
-    aria-label="Create album"
+    aria-label="新建相册"
     :loading="loading"
     @click="createEmptyAlbumWithLoading()"
   />

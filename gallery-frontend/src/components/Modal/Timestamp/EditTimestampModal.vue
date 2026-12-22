@@ -110,9 +110,9 @@ async function prepare(order?: TimestampSort) {
       }
       originalTimestamp = first.timestamp
     }
-    if (single && result.total !== 1) error.value = 'This item is no longer available.'
+    if (single && result.total !== 1) error.value = '该媒体已不可用。'
   } catch {
-    error.value = 'Could not load the selected items. Refresh the gallery and try again.'
+    error.value = '无法加载所选媒体，请刷新图库后重试。'
   } finally {
     if (previous && old) void release(old.token)
     loading.value = false
@@ -126,7 +126,7 @@ async function page(index: number) {
     data.value = await fetchTimestampPage(data.value.token, index)
     error.value = ''
   } catch {
-    error.value = 'Preview expired or unavailable. Reload the preview.'
+    error.value = '预览已过期或不可用，请重新加载预览。'
   } finally {
     loading.value = false
   }
@@ -159,14 +159,14 @@ async function save() {
     data.value = null // The server consumed the preview on commit.
   } catch (cause) {
     error.value = axios.isAxiosError(cause) && (!cause.response || cause.response.status >= 500)
-      ? 'Save could not be confirmed. Refresh the gallery and check the timestamps before retrying.'
-      : 'Could not save the changes. Reload the preview before retrying.'
+      ? '无法确认是否保存成功。请刷新图库并检查时间戳后再重试。'
+      : '保存失败，请重新加载预览后再重试。'
     return
   } finally {
     saving.value = false
   }
   refreshGallery()
-  useMessageStore('mainId').success(single ? 'Timestamp updated.' : 'Timestamps updated.')
+  useMessageStore('mainId').success(single ? '已更新时间戳。' : '已更新所选媒体的时间戳。')
   modal.timestampContext = null
 }
 
@@ -185,12 +185,12 @@ onBeforeUnmount(() => {
     :max-width="single ? 400 : 1200"
     :width="single ? undefined : '95vw'"
     :height="!single && smAndDown ? '90vh' : undefined"
-    aria-label="Edit Timestamp"
+    aria-label="修改时间戳"
     persistent
     scrollable
   >
     <v-card variant="elevated" class="timestamp-card">
-      <template #title>Edit Timestamp</template>
+      <template #title>修改时间戳</template>
       <template #text>
         <v-progress-linear v-if="single && loading" indeterminate color="primary" class="mb-3" />
         <v-alert v-if="error" type="error" density="compact" variant="tonal" class="mb-3">
@@ -229,10 +229,10 @@ onBeforeUnmount(() => {
       </template>
       <v-divider />
       <template #actions>
-        <v-btn v-if="error" variant="text" :disabled="busy" @click="prepare()">Reload preview</v-btn>
+        <v-btn v-if="error" variant="text" :disabled="busy" @click="prepare()">重新加载预览</v-btn>
         <v-spacer />
-        <v-btn variant="text" class="text-label-large" :disabled="saving" @click="modal.timestampContext = null">Cancel</v-btn>
-        <v-btn variant="text" class="text-label-large" :disabled="!valid" :loading="saving" @click="save">OK</v-btn>
+        <v-btn variant="text" class="text-label-large" :disabled="saving" @click="modal.timestampContext = null">取消</v-btn>
+        <v-btn variant="text" class="text-label-large" :disabled="!valid" :loading="saving" @click="save">确定</v-btn>
       </template>
     </v-card>
   </v-dialog>

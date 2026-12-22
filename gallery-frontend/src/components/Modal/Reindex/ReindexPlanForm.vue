@@ -29,65 +29,65 @@ const emit = defineEmits<{
 
 const optionGroups: ReindexOptionGroup[] = [
   {
-    title: 'Metadata',
+    title: '元数据',
     options: [
       {
         operation: 'exif',
-        title: 'EXIF and probe metadata',
-        description: 'Read image EXIF or video stream metadata from the imported original.',
-        applicability: 'Images & videos'
+        title: 'EXIF 与视频流元数据',
+        description: '从已导入的原始文件读取图片 EXIF 或视频流元数据。',
+        applicability: '图片和视频'
       },
       {
         operation: 'dimensions',
-        title: 'Dimensions',
-        description: 'Recalculate oriented width and height.',
-        applicability: 'Images & videos'
+        title: '宽高尺寸',
+        description: '根据媒体的实际显示方向重新计算宽度和高度。',
+        applicability: '图片和视频'
       },
       {
         operation: 'fileSize',
-        title: 'File size',
-        description: 'Read the canonical imported file size again.',
-        applicability: 'Images & videos'
+        title: '文件大小',
+        description: '重新读取已导入的原始文件大小。',
+        applicability: '图片和视频'
       }
     ]
   },
   {
-    title: 'Derived media',
+    title: '预览与视觉特征',
     options: [
       {
         operation: 'thumbnail',
-        title: 'Thumbnail',
-        description: 'Regenerate the JPEG preview without changing visual hashes unless selected.',
-        applicability: 'Images & videos'
+        title: '缩略图',
+        description: '重新生成 JPEG 预览。勾选视觉哈希后才会同时更新哈希。',
+        applicability: '图片和视频'
       },
       {
         operation: 'visualHashes',
-        title: 'Visual hashes',
-        description: 'Recalculate thumbhash and image perceptual hash from the selected preview.',
-        applicability: 'Images & videos'
+        title: '视觉哈希',
+        description: '使用选定的预览重新计算 ThumbHash 和图片感知哈希。',
+        applicability: '图片和视频'
       }
     ]
   },
   {
-    title: 'Video',
+    title: '视频',
     options: [
       {
         operation: 'videoCompression',
-        title: 'Video compression',
-        description: 'Rebuild the web MP4 only; it does not implicitly regenerate a thumbnail.',
-        applicability: 'Videos only'
+        title: '视频压缩',
+        description: '重新生成网页播放用的 MP4。需要更新缩略图时，请同时勾选缩略图。',
+        applicability: '仅视频'
       }
     ]
   },
   {
-    title: 'Danger',
+    title: '危险操作',
     danger: true,
     options: [
       {
         operation: 'clearTags',
-        title: 'Clear all tags',
-        description: 'Permanently remove every tag present on each target when it commits.',
-        applicability: 'Images & videos',
+        title: '清空所有标签',
+        description: '任务提交结果时，永久移除每项媒体上的所有标签。',
+        applicability: '图片和视频',
         danger: true
       }
     ]
@@ -119,8 +119,8 @@ const submitPlan = () => {
   <v-form @submit.prevent="submitPlan">
     <v-list bg-color="transparent" class="pa-0 mb-4">
       <v-list-item
-        title="Choose what to rebuild"
-        :subtitle="`${targetCount.toLocaleString()} selected ${targetCount === 1 ? 'object' : 'objects'}`"
+        title="选择要重建的内容"
+        :subtitle="`已选择 ${targetCount.toLocaleString('zh-CN')} 项媒体`"
         lines="two"
         class="px-0"
       >
@@ -167,7 +167,7 @@ const submitPlan = () => {
       density="compact"
       class="mb-3"
       icon="mdi-alert-outline"
-      text="Static GIFs may be converted to images. That conversion always rebuilds all image metadata, the thumbnail, and visual hashes, even when those options are unchecked."
+      text="静态 GIF 可能会转换为图片。转换时始终会重新生成全部图片元数据、缩略图和视觉哈希，即使未勾选对应选项。"
     />
 
     <v-alert
@@ -177,7 +177,7 @@ const submitPlan = () => {
       density="compact"
       class="mb-3"
       icon="mdi-delete-alert-outline"
-      :text="`All tags on the ${targetCount.toLocaleString()} captured targets will be removed at commit time. This cannot be undone.`"
+      :text="`任务提交结果时，将清空这 ${targetCount.toLocaleString('zh-CN')} 项媒体的所有标签。此操作无法撤销。`"
     />
 
     <v-alert
@@ -186,7 +186,7 @@ const submitPlan = () => {
       variant="tonal"
       density="compact"
       class="mb-3"
-      text="Select at least one operation before creating the job."
+      text="请至少选择一项操作再创建任务。"
     />
 
     <v-card-actions class="pa-0 pt-2">
@@ -197,7 +197,7 @@ const submitPlan = () => {
         :loading="submitting"
         :disabled="submitting"
         prepend-icon="mdi-play"
-        :text="isDangerous ? 'Create destructive job' : 'Create reindex job'"
+        :text="isDangerous ? '创建任务并清空标签' : '创建重建索引任务'"
       />
     </v-card-actions>
   </v-form>

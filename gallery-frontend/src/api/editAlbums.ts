@@ -22,7 +22,7 @@ export async function editAlbums(
   const selectedIds = selectedCachedResourceIds(isolationId, selection)
 
   if (timestamp === null) {
-    messageStore.error('Cannot edit albums because timestamp is missing.')
+    messageStore.error('图库数据尚未加载完成，无法编辑相册。')
     return
   }
 
@@ -35,10 +35,10 @@ export async function editAlbums(
     })
 
     if (response.status === 200) {
-      messageStore.success('Successfully edited albums.')
+      messageStore.success('已更新相册。')
       return true
     } else {
-      messageStore.error(`Failed to edit albums. Server responded with status ${response.status}.`)
+      messageStore.error(`编辑相册失败（HTTP ${response.status}）。`)
       return false
     }
   })

@@ -288,7 +288,7 @@ onUnmounted(clearBlurTimeout)
     rounded
     height="48"
     class="flex-grow-1 mx-2"
-    aria-label="Search"
+    aria-label="搜索"
     @click="showMobileSearch = true"
   >
     <v-icon size="24">mdi-magnify</v-icon>

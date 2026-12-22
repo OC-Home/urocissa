@@ -14,7 +14,7 @@
         :size="metadataChipSize"
         link
         @click="setFavorite([index], false, isolationId)"
-        >favorite</v-chip
+        >收藏</v-chip
       >
       <v-chip
         v-else-if="route.meta.baseName !== 'share'"
@@ -24,7 +24,7 @@
         :size="metadataChipSize"
         link
         @click="setFavorite([index], true, isolationId)"
-        >favorite</v-chip
+        >收藏</v-chip
       >
       <v-chip
         v-if="route.meta.baseName !== 'share' && isArchived"
@@ -34,7 +34,7 @@
         :size="metadataChipSize"
         link
         @click="setArchived([index], false, isolationId)"
-        >archived</v-chip
+        >归档</v-chip
       >
       <v-chip
         v-else-if="route.meta.baseName !== 'share'"
@@ -44,7 +44,7 @@
         :size="metadataChipSize"
         link
         @click="setArchived([index], true, isolationId)"
-        >archived</v-chip
+        >归档</v-chip
       >
       <v-chip
         variant="flat"
@@ -65,7 +65,7 @@
         :size="metadataChipSize"
         link
         @click="openEditTagsModal"
-        >edit</v-chip
+        >编辑</v-chip
       >
     </div>
   </v-list-item>

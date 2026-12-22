@@ -1,6 +1,6 @@
 <template>
   <v-list-item prepend-icon="mdi-tag" @click="showBatchEditTagsModal">
-    <v-list-item-title class="wrap">Batch Edit Tags</v-list-item-title>
+    <v-list-item-title class="wrap">批量编辑标签</v-list-item-title>
   </v-list-item>
 </template>
 

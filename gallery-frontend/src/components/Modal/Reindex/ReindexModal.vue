@@ -78,7 +78,7 @@ const createJob = async (operations: ReindexOperation[]) => {
   if (accepted === undefined) return
   activeTab.value = 'queue'
   messageStore.success(
-    `Reindex job queued for ${accepted.targetCount.toLocaleString()} targets`
+    `已将 ${accepted.targetCount.toLocaleString('zh-CN')} 项媒体加入重建索引队列。`
   )
 }
 
@@ -87,7 +87,7 @@ const cancelJob = async (jobId: string) => {
     await cancel(jobId)
     return true
   })
-  if (result === true) messageStore.info('Cancel requested')
+  if (result === true) messageStore.info('已请求取消任务。')
 }
 
 watch(context, (nextContext) => {
@@ -109,11 +109,11 @@ watch(context, (nextContext) => {
     scrollable
   >
     <v-card border flat rounded="lg" color="surface" class="d-flex flex-column">
-      <v-card-item title="Reindex media" class="font-weight-bold">
+      <v-card-item title="重建媒体索引" class="font-weight-bold">
         <template #append>
           <v-btn
             icon="mdi-close"
-            aria-label="Close reindex dialog"
+            aria-label="关闭重建索引对话框"
             variant="text"
             density="comfortable"
             :disabled="submitting"
@@ -131,9 +131,9 @@ watch(context, (nextContext) => {
         grow
         class="flex-grow-0 flex-shrink-0"
       >
-        <v-tab value="create" prepend-icon="mdi-playlist-plus" text="Create job" />
+        <v-tab value="create" prepend-icon="mdi-playlist-plus" text="创建任务" />
         <v-tab value="queue" prepend-icon="mdi-format-list-checks">
-          Job queue
+          任务队列
           <v-badge
             v-if="activeJobs.length > 0"
             :content="activeJobs.length"

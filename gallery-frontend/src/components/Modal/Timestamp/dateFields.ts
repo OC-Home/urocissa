@@ -1,13 +1,13 @@
 import { parseTimestamp } from '@/api/editTimestamps'
 
 export const fields = [
-  { key: 'year', label: 'Year', min: 1, max: 9999, digits: 4 },
-  { key: 'month', label: 'Month', min: 1, max: 12, digits: 2 },
-  { key: 'day', label: 'Day', min: 1, max: 31, digits: 2 },
-  { key: 'hour', label: 'Hour', min: 0, max: 23, digits: 2 },
-  { key: 'minute', label: 'Minute', min: 0, max: 59, digits: 2 },
-  { key: 'second', label: 'Second', min: 0, max: 59, digits: 2 },
-  { key: 'ms', label: 'Ms', min: 0, max: 999, digits: 3 }
+  { key: 'year', label: '年', min: 1, max: 9999, digits: 4 },
+  { key: 'month', label: '月', min: 1, max: 12, digits: 2 },
+  { key: 'day', label: '日', min: 1, max: 31, digits: 2 },
+  { key: 'hour', label: '时', min: 0, max: 23, digits: 2 },
+  { key: 'minute', label: '分', min: 0, max: 59, digits: 2 },
+  { key: 'second', label: '秒', min: 0, max: 59, digits: 2 },
+  { key: 'ms', label: '毫秒', min: 0, max: 999, digits: 3 }
 ] as const
 
 export type LocalFields = Record<(typeof fields)[number]['key'], string>

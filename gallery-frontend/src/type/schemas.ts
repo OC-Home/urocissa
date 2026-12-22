@@ -216,7 +216,7 @@ const savedSearchNameSchema = z
   .trim()
   .min(1)
   .refine((value) => Array.from(value).length <= 80, {
-    message: 'Saved search name must be 80 characters or fewer'
+    message: '保存的搜索名称不能超过 80 个字符'
   })
 
 const savedSearchQuerySchema = z
@@ -224,7 +224,7 @@ const savedSearchQuerySchema = z
   .trim()
   .min(1)
   .refine((value) => Array.from(value).length <= 4096, {
-    message: 'Saved search query must be 4096 characters or fewer'
+    message: '保存的搜索条件不能超过 4096 个字符'
   })
 
 export const savedSearchSchema = z.object({
@@ -247,7 +247,7 @@ export const albumInfoSchema = z
     albumId: albumData.albumId,
     albumName: albumData.albumName,
     shareList: new Map(Object.entries(albumData.shareList)),
-    displayName: albumData.albumName ?? 'Untitled'
+    displayName: albumData.albumName ?? '未命名相册'
   }))
 
 export const databaseTimestampSchema = z.object({
@@ -281,7 +281,7 @@ export const PublicConfigSchema = z.object({
       hardLimitMiB: z.number().int().max(256)
     })
     .refine((value) => value.softLimitMiB < value.hardLimitMiB, {
-      message: 'Soft write-behind limit must be below hard limit'
+      message: '延迟写入的软限制必须低于硬限制'
     })
 })
 

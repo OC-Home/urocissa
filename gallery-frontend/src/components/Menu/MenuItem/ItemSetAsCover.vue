@@ -1,6 +1,6 @@
 <template>
   <v-list-item prepend-icon="mdi-archive-arrow-down" @click="setAsCover()">
-    <v-list-item-title class="wrap">Set as Cover</v-list-item-title>
+    <v-list-item-title class="wrap">设为封面</v-list-item-title>
   </v-list-item>
 </template>
 

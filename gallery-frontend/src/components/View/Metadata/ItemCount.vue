@@ -6,7 +6,7 @@
       </v-avatar>
     </template>
     <v-list-item-title :class="metadataTextClass">{{
-      `${props.album.itemCount} items`
+      `${props.album.itemCount} 项`
     }}</v-list-item-title>
     <v-list-item-subtitle :class="metadataTextClass">
       {{ filesize(props.album.itemSize) }}

@@ -14,7 +14,7 @@
     >
       <template #default="{ model: proxyModel, actions }">
         <v-card variant="elevated" retain-focus>
-          <template #title>Edit&nbsp;Tags</template>
+          <template #title>批量编辑标签</template>
 
           <template #text>
             <v-form
@@ -31,7 +31,7 @@
                   return-object
                   item-title="title"
                   item-value="value"
-                  label="Add Tags"
+                  label="添加标签"
                   :items="allItems"
                   :rules="[addTagsRule]"
                   closable-chips
@@ -69,7 +69,7 @@
                   return-object
                   item-title="title"
                   item-value="value"
-                  label="Remove Tags"
+                  label="移除标签"
                   :items="allItems"
                   :rules="[removeTagsRule]"
                   closable-chips
@@ -148,13 +148,13 @@ type ModelValue = string | ComboboxItem
 // Virtual flag items — these map to boolean flags on the data object and are
 // persisted via `editFlags`, not `editTags`.
 const FAVORITE_ITEM: ComboboxItem = {
-  title: 'Favorite',
+  title: '收藏',
   value: 'isFavorite',
   isFlag: true,
   icon: 'mdi-star'
 }
 const ARCHIVED_ITEM: ComboboxItem = {
-  title: 'Archived',
+  title: '归档',
   value: 'isArchived',
   isFlag: true,
   icon: 'mdi-archive-arrow-down'
@@ -201,7 +201,7 @@ const addTagsRule = (arr: ModelValue[]) => {
   const removeKeys = new Set(changedTags.value.remove.map(getTagString))
   return (
     arr.every((t) => !removeKeys.has(getTagString(t))) ||
-    'Some items are already selected in Remove Tags'
+    '部分选项已在“移除标签”中选中。'
   )
 }
 
@@ -209,7 +209,7 @@ const removeTagsRule = (arr: ModelValue[]) => {
   const addKeys = new Set(changedTags.value.add.map(getTagString))
   return (
     arr.every((t) => !addKeys.has(getTagString(t))) ||
-    'Some items are already selected in Add Tags'
+    '部分选项已在“添加标签”中选中。'
   )
 }
 

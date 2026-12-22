@@ -115,12 +115,12 @@ router.afterEach((to) => {
         ? to.params.hash
         : undefined
     if (maybeHash != null && maybeHash !== '') {
-      suffix = `View ${maybeHash}`
+      suffix = `查看 ${maybeHash}`
     } else {
-      suffix = 'View'
+      suffix = '查看'
     }
   } else if (isRead) {
-    suffix = 'Reader'
+    suffix = '浏览'
   }
 
   const pageTitle = suffix ? `${baseTitle} ${suffix}` : baseTitle

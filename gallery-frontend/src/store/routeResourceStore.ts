@@ -10,7 +10,7 @@ import { useQueueStore } from '@/store/queueStore'
 import { useTokenStore } from '@/store/tokenStore'
 import { useWorkerStore } from '@/store/workerStore'
 import { enrichWithThumbhash } from '@/script/utils/createData'
-import { serverErrorSchema } from '@/type/schemas'
+import { errorDisplay } from '@/script/utils/errorDisplay'
 import {
   readJwtExpiration,
   registerHashTokenExpiration
@@ -32,18 +32,6 @@ interface PendingRequest {
 }
 
 const pendingByIsolation = new Map<RouteResourceIsolationId, PendingRequest>()
-
-function routeResourceErrorMessage(error: unknown): string {
-  if (axios.isAxiosError(error)) {
-    const parsed = serverErrorSchema.safeParse(error.response?.data)
-    if (parsed.success) {
-      const message = parsed.data.message ?? parsed.data.error
-      if (message !== undefined && message !== '') return message
-    }
-    return error.message
-  }
-  return error instanceof Error ? error.message : 'Unknown error occurred'
-}
 
 function clearHydratedStores(isolationId: RouteResourceIsolationId): void {
   useInitializedStore(isolationId).initialized = false
@@ -144,19 +132,8 @@ export const useRouteResourceStore = (isolationId: RouteResourceIsolationId) =>
             if (generation !== this.generation || axios.isCancel(error)) return
             clearHydratedStores(isolationId)
             const status = axios.isAxiosError(error) ? error.response?.status : undefined
-            if (status === 400) {
-              this.status = 'invalid'
-              this.errorMessage = routeResourceErrorMessage(error)
-            } else if (status === 404) {
-              this.status = 'not-found'
-              this.errorMessage = routeResourceErrorMessage(error)
-            } else {
-              this.status = 'error'
-              this.errorMessage =
-                axios.isAxiosError(error) && error.code === 'ECONNABORTED'
-                  ? 'The item request timed out. Please try again.'
-                  : routeResourceErrorMessage(error)
-            }
+            this.status = status === 400 ? 'invalid' : status === 404 ? 'not-found' : 'error'
+            this.errorMessage = errorDisplay(error)
           } finally {
             const pending = pendingByIsolation.get(isolationId)
             if (pending?.controller === controller) pendingByIsolation.delete(isolationId)

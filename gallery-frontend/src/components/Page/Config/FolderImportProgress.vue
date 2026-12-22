@@ -74,7 +74,7 @@ const counters = computed(() => {
     <v-alert
       v-if="status.lastScanError" type="warning" variant="tonal" class="mt-3 text-break"
       :title="status.scanErrors ? '目录读取失败 ' + status.scanErrors + ' 次' : '任务异常'"
-      :text="status.lastScanError" />
+      :text="reasonText(status.lastScanError)" />
     <v-sheet v-if="status.retryable" class="mt-4">
       <v-sheet class="d-flex align-center flex-wrap ga-2 mb-2">
         <v-sheet class="text-title-small">失败记录（{{ status.retryable }}）</v-sheet>

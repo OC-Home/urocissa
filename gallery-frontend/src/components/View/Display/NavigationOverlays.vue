@@ -6,7 +6,7 @@
       class="nav-btn nav-left"
       :to="previousPage"
       replace
-      aria-label="Previous"
+      aria-label="上一项"
     >
       <v-icon>mdi-arrow-left</v-icon>
     </v-btn>
@@ -16,7 +16,7 @@
       class="nav-btn nav-right"
       :to="nextPage"
       replace
-      aria-label="Next"
+      aria-label="下一项"
     >
       <v-icon>mdi-arrow-right</v-icon>
     </v-btn>

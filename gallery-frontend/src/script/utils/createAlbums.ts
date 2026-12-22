@@ -34,7 +34,7 @@ export async function createNonEmptyAlbum(
     )
 
     const messageStore = useMessageStore('mainId')
-    messageStore.success('Album created successfully.')
+    messageStore.success('已创建相册。')
 
     const newAlbumId = response.data
     await albumStore.refreshAlbums()
@@ -53,7 +53,7 @@ export async function createEmptyAlbum(): Promise<string | undefined> {
     })
 
     const messageStore = useMessageStore('mainId')
-    messageStore.success('Album created successfully.')
+    messageStore.success('已创建相册。')
 
     const newAlbumId = response.data
     await albumStore.refreshAlbums()
@@ -79,7 +79,7 @@ export async function editTitle(
 
     if (albumInfo) {
       albumInfo.albumName = title
-      albumInfo.displayName = albumInfo.albumName ?? 'Untitled'
+      albumInfo.displayName = albumInfo.albumName ?? '未命名相册'
     }
     const sourceStore = useDataStore(isolationId)
     const sourceIndex = sourceStore.hashMapData.get(id)

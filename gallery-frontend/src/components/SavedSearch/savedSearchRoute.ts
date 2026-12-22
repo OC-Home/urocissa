@@ -22,7 +22,7 @@ interface SavedSearchRouteLike {
   }
 }
 
-export const SAVED_SEARCH_ADDED_MESSAGE = 'Saved search added to drawer.'
+export const SAVED_SEARCH_ADDED_MESSAGE = '已将搜索保存到侧边栏。'
 
 export function getSavedSearchContext(route: SavedSearchRouteLike): SavedSearchContext | null {
   const baseName = route.meta.baseName

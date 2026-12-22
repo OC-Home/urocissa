@@ -82,8 +82,8 @@ function getPresetChips(item: UploadQueueItem): PresetChip[] {
 function formatElapsed(item: UploadQueueItem): string {
   if (item.startedAt === undefined || item.endedAt === undefined) return '—'
   const seconds = Math.max(0, Math.round((item.endedAt - item.startedAt) / 1000))
-  if (seconds < 60) return `${seconds}s`
-  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+  if (seconds < 60) return `${seconds} 秒`
+  return `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`
 }
 </script>
 
