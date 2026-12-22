@@ -26,6 +26,8 @@
 | 启动 | `make docker-run` | `make run` |
 | 停服后恢复指定账号 | `make docker-admin-recover ADMIN_USER=admin` | `make admin-recover ADMIN_USER=admin` |
 
+交互建号前先执行 `make docker-stop` 停止 Docker 服务，或停止本机后端。终端输入密码时不会回显。密码太短、超过 256 字节或两次输入不一致时，可直接重新输入。首次输入留空会取消操作。看到 `Administrator saved.` 后再启动服务。旧版镜像只显示 `Account operation failed: Invalid` 时，请先检查密码长度。
+
 发布的二进制也可在原工作目录运行 `urocissa admin init <登录名>` 或 `urocissa admin recover <登录名>`。请勿通过配置导入或删除身份库来重置账号。
 
 ### Docker 部署与 HTTPS

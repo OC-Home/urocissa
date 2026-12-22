@@ -103,12 +103,20 @@ fn verify(password: &str, encoded: &str) -> Result<()> {
     Ok(())
 }
 
-fn valid_password(password: &str) -> bool {
-    password.trim().chars().count() >= 12 && password.len() <= 256
+fn password_issue(password: &str) -> Option<&'static str> {
+    if password.trim().chars().count() < 12 {
+        Some(
+            "Password too short. Use at least 12 characters excluding leading and trailing whitespace.",
+        )
+    } else if password.len() > 256 {
+        Some("Password too long. Use at most 256 UTF-8 bytes including whitespace.")
+    } else {
+        None
+    }
 }
 
 fn new_hash(password: &str) -> Result<String> {
-    ensure!(valid_password(password), Rejection::Invalid);
+    ensure!(password_issue(password).is_none(), Rejection::Invalid);
     hash_password(password)
 }
 
@@ -281,10 +289,9 @@ impl Accounts {
             valid_username(username),
             "Invalid ADMIN_USER (use 1-48 letters, digits, dots, underscores or hyphens)"
         );
-        ensure!(
-            valid_password(password),
-            "ADMIN_PASSWORD requires at least 12 characters and at most 256 bytes"
-        );
+        if let Some(issue) = password_issue(password) {
+            anyhow::bail!("Invalid ADMIN_PASSWORD. {issue}");
+        }
         self.bootstrap(root, username, password, false)?;
         println!("First administrator created. Clear ADMIN_USER and ADMIN_PASSWORD in .env.");
         Ok(())
@@ -536,6 +543,25 @@ pub fn load() -> Result<Accounts> {
     Ok(accounts)
 }
 
+fn prompt_new_password() -> Result<String> {
+    loop {
+        let password =
+            rpassword::prompt_password("New password (12+ characters, max 256 bytes): ")?;
+        ensure!(
+            !password.is_empty(),
+            "Empty password. Cancelled without saving."
+        );
+        if let Some(issue) = password_issue(&password) {
+            eprintln!("{issue}");
+            continue;
+        }
+        if password == rpassword::prompt_password("Confirm password: ")? {
+            return Ok(password);
+        }
+        eprintln!("Passwords do not match. Please try again.");
+    }
+}
+
 pub fn cli() -> Result<()> {
     use crate::public::{constant::storage::get_data_path, structure::config::AppConfig};
     let args: Vec<_> = std::env::args().collect();
@@ -555,11 +581,11 @@ pub fn cli() -> Result<()> {
         recover || !accounts.ready()?,
         "Administrator already exists"
     );
-    let pass = rpassword::prompt_password("New password (12+ characters): ")?;
     ensure!(
-        pass == rpassword::prompt_password("Confirm password: ")?,
-        "Passwords do not match"
+        valid_username(&args[3]),
+        "Invalid username. Use 1-48 letters, digits, dots, underscores or hyphens."
     );
+    let pass = prompt_new_password()?;
     accounts.bootstrap(get_data_path(), &args[3], &pass, recover)?;
     println!("Administrator saved.");
     Ok(())
@@ -571,6 +597,23 @@ mod tests {
 
     const PASS: &str = "a unique sample password";
     const NEXT: &str = "another sample password";
+
+    #[test]
+    fn password_feedback_distinguishes_character_and_byte_limits() {
+        assert!(
+            password_issue(" 12345678901 ")
+                .unwrap()
+                .contains("12 characters")
+        );
+        assert!(password_issue("123456789012").is_none());
+        assert!(password_issue(&"界".repeat(12)).is_none());
+        assert!(password_issue(&"x".repeat(256)).is_none());
+        assert!(
+            password_issue(&"界".repeat(86))
+                .unwrap()
+                .contains("256 UTF-8 bytes")
+        );
+    }
 
     #[test]
     fn env_creates_once_and_preserves_changed_password_and_sessions() -> Result<()> {
