@@ -7,27 +7,26 @@ use arrayvec::ArrayString;
 use mini_executor::Task;
 use std::fs::File;
 use tokio_rayon::AsyncThreadPool;
+use tokio_util::sync::CancellationToken;
 
 pub struct HashTask {
-    pub file: File,
+    file: File,
+    cancel: CancellationToken,
 }
 
 impl HashTask {
-    pub fn new(file: File) -> Self {
-        Self { file }
+    pub fn new(file: File, cancel: CancellationToken) -> Self {
+        Self { file, cancel }
     }
 }
 
 impl Task for HashTask {
-    type Output = Result<ArrayString<64>>;
+    type Output = Result<Option<ArrayString<64>>>;
 
     async fn run(self) -> Self::Output {
         WORKER_RAYON_POOL
-            .spawn_async(move || hash_task(self.file))
+            .spawn_async(move || blake3_hasher(self.file, &self.cancel))
             .await
             .map_err(|err| handle_error(err.context("Failed to run hash task")))
     }
-}
-fn hash_task(file: File) -> Result<ArrayString<64>> {
-    blake3_hasher(file)
 }

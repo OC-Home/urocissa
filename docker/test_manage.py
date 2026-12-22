@@ -67,6 +67,23 @@ class LocalDeploymentTest(unittest.TestCase):
         self.assertEqual(self.run_docker.call_args.args[0][-1], "down")
         self.assertEqual(media.read_bytes(), b"original")
 
+    def test_concurrency_limits_and_override_survive_refresh(self):
+        override = self.directory / "compose.override.yaml"
+        custom = "services: {urocissa: {volumes: ['/mnt/example:/media']}}"
+        override.write_text(custom)
+        manage.main("config")
+        settings = self.directory / ".env"
+        self.assertIn("UROCISSA_MEDIA_CONCURRENCY=8", settings.read_text())
+        self.env.write_text(self.env.read_text() + "MEDIA_CONCURRENCY=4\n")
+        manage.main("run")
+        self.assertIn("UROCISSA_MEDIA_CONCURRENCY=4", settings.read_text())
+        self.assertIn("compose.override.yaml", self.run_docker.call_args.args[0])
+        self.assertEqual(override.read_text(), custom)
+        for invalid in ("0", "33", "abc"):
+            self.env.write_text(self.env.read_text() + f"MEDIA_CONCURRENCY={invalid}\n")
+            with self.assertRaisesRegex(ValueError, "MEDIA_CONCURRENCY"):
+                manage.main("config")
+
     def test_host_binding(self):
         for ip in ("127.0.0.1", "0.0.0.0", "192.168.0.32"):
             self.env.write_text(f'DEPLOY_PATH="{self.directory}"\nHOST_IP={ip}\n')

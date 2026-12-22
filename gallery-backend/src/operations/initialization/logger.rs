@@ -4,7 +4,7 @@ use superconsole::style::Stylize;
 
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::sync::mpsc::{Receiver, Sender};
 
 use crate::public::tui::LOGGER_TX;
 
@@ -17,7 +17,7 @@ pub(crate) fn mark_tui_attached() {
 }
 
 /// A `Write` adapter that sends each incoming line over a Tokio channel.
-pub struct TokioPipe(pub UnboundedSender<String>);
+pub struct TokioPipe(pub Sender<String>);
 
 impl std::io::Write for TokioPipe {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
@@ -34,7 +34,9 @@ impl std::io::Write for TokioPipe {
         for line in s.split_terminator('\n') {
             let clean = line.replace('\t', "    ");
             if !clean.is_empty() {
-                let _ = self.0.send(clean.clone());
+                if let Err(error) = self.0.try_send(clean) {
+                    writeln!(std::io::stderr().lock(), "{}", error.into_inner())?;
+                }
             }
         }
         Ok(buf.len())
@@ -47,9 +49,9 @@ impl std::io::Write for TokioPipe {
 }
 
 /// Initialize the logger and return a receiver for formatted log lines.
-pub fn initialize_logger() -> UnboundedReceiver<String> {
+pub fn initialize_logger() -> Receiver<String> {
     // Create a channel and save the sender globally
-    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let (tx, rx) = tokio::sync::mpsc::channel(1024);
     LOGGER_TX.set(tx).unwrap();
 
     Builder::new()
@@ -144,7 +146,7 @@ mod tests {
     fn startup_pipe_does_not_queue_lines_before_tui_attach() {
         let _guard = TUI_TEST_LOCK.lock().unwrap();
         TUI_ATTACHED.store(false, Ordering::Release);
-        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(1024);
         let mut pipe = TokioPipe(sender);
 
         pipe.write_all(b"startup line\n").unwrap();
@@ -156,7 +158,7 @@ mod tests {
     fn attached_pipe_queues_lines_for_tui() {
         let _guard = TUI_TEST_LOCK.lock().unwrap();
         TUI_ATTACHED.store(true, Ordering::Release);
-        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(1024);
         let mut pipe = TokioPipe(sender);
 
         pipe.write_all(b"attached line\n").unwrap();

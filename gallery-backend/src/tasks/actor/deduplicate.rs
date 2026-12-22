@@ -60,7 +60,16 @@ fn deduplicate_task(task: &DeduplicateTask) -> Result<Option<AbstractData>> {
             .and_then(Vec::pop)
             .ok_or_else(|| anyhow::anyhow!("new duplicate record has no file alias"))?;
         let PresignedMetadata { album_ids, tags } = task.presigned.clone();
-        let (slot_ref, _) = load_logical_media(task.hash)?;
+        let (slot_ref, existing) = load_logical_media(task.hash)?;
+        if album_ids.is_empty()
+            && tags.is_empty()
+            && existing
+                .alias()
+                .iter()
+                .any(|alias| alias.file == file_modify.file)
+        {
+            return Ok(None);
+        }
         let publisher = ArtifactPublisher::new(format!("deduplicate-{}", Uuid::new_v4()));
         publish_media_mutation(slot_ref, task.hash, publisher, move |latest| {
             latest
@@ -74,7 +83,7 @@ fn deduplicate_task(task: &DeduplicateTask) -> Result<Option<AbstractData>> {
             latest.tag_mut().extend(tags);
             Ok(())
         })?;
-        warn!("File already exists in the database:\n{:#?}", abstract_data);
+        debug!("Skipped duplicate media {}", task.hash);
         Ok(None)
     } else {
         if let Some(albums) = abstract_data.albums_mut() {

@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use anyhow::{Context, anyhow};
 use arrayvec::ArrayString;
-use futures::{FutureExt, future::join_all};
+use futures::{FutureExt, StreamExt, stream};
 use mini_executor::{BatchTask, Task};
 use serde::Serialize;
 use tokio_rayon::AsyncThreadPool;
@@ -21,7 +21,7 @@ use crate::public::constant::runtime::{CURRENT_NUM_THREADS, WORKER_RAYON_POOL};
 use crate::public::db::tree::TREE;
 use crate::public::db::tree::state::{SlotRef, TargetSet};
 use crate::public::db::write_behind::WRITE_BEHIND;
-use crate::tasks::{BATCH_COORDINATOR, INDEX_COORDINATOR};
+use crate::tasks::{BATCH_COORDINATOR, INDEX_COORDINATOR, queue};
 
 const MAX_TERMINAL_JOBS: usize = 20;
 const MAX_ERROR_SUMMARIES: usize = 20;
@@ -337,31 +337,46 @@ async fn run_job(job: Arc<ReindexJob>) {
     if !job.begin() {
         return;
     }
-    let wave_size = (*CURRENT_NUM_THREADS).max(1);
-    for wave in job.targets.chunks(wave_size) {
-        if job.cancel_requested.load(Ordering::Acquire) {
-            break;
-        }
-        let handles = wave
+    let input = stream::iter(
+        job.targets
             .iter()
             .copied()
-            .map(|slot_ref| {
-                INDEX_COORDINATOR.execute_detached(ReindexObjectTask {
+            .take_while(|_| !job.cancel_requested.load(Ordering::Acquire)),
+    );
+    let tasks = queue::ordered(
+        input,
+        (*CURRENT_NUM_THREADS).clamp(1, *queue::CONCURRENCY),
+        |slot_ref| {
+            let job = Arc::clone(&job);
+            async move {
+                let _slot = queue::media_slot().await;
+                if job.cancel_requested.load(Ordering::Acquire) {
+                    return None;
+                }
+                let task = ReindexObjectTask {
                     job_id: job.id.clone(),
                     slot_ref,
                     plan: job.plan.clone(),
-                })
-            })
-            .collect::<Vec<_>>();
-        for outcome in join_all(handles).await {
-            match outcome {
-                Ok(outcome) => job.record(outcome),
-                Err(error) => job.record(ReindexObjectOutcome::Failed(ReindexJobError {
-                    object_id: "unknown".to_string(),
-                    stage: MediaStage::Publish.as_str().to_string(),
-                    message: format!("object task failed to join: {error}"),
-                })),
+                };
+                Some(
+                    INDEX_COORDINATOR
+                        .execute_waiting(task)
+                        .await
+                        .unwrap_or_else(|error| {
+                            ReindexObjectOutcome::Failed(ReindexJobError {
+                                object_id: "unknown".to_string(),
+                                stage: MediaStage::Publish.as_str().to_string(),
+                                message: format!("object task failed to join: {error}"),
+                            })
+                        }),
+                )
             }
+        },
+    );
+    futures::pin_mut!(tasks);
+    while let Some(outcome) = tasks.next().await {
+        if let Some(outcome) = outcome {
+            job.record(outcome);
         }
     }
     job.finish();

@@ -22,7 +22,7 @@ COMMANDS = {
 }
 
 
-def deployment() -> tuple[Path, IPv4Address, int]:
+def deployment() -> tuple[Path, IPv4Address, int, int]:
     env = ROOT / ".env"
     if not env.is_file():
         raise ValueError("missing .env. Copy .env.example to .env and set DEPLOY_PATH.")
@@ -31,7 +31,7 @@ def deployment() -> tuple[Path, IPv4Address, int]:
     for line in env.read_text().splitlines():
         key, _, value = line.partition("=")
         key = key.strip()
-        if key in ("DEPLOY_PATH", "HOST_IP", "HOST_PORT"):
+        if key in ("DEPLOY_PATH", "HOST_IP", "HOST_PORT", "MEDIA_CONCURRENCY"):
             fields = shlex.split(value, comments=True)
             if len(fields) > 1:
                 raise ValueError(f"quote {key} in .env if it contains spaces")
@@ -47,7 +47,10 @@ def deployment() -> tuple[Path, IPv4Address, int]:
     port = settings.get("HOST_PORT", "8080")
     if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
         raise ValueError("HOST_PORT in .env must be between 1 and 65535")
-    return path.resolve(), host_ip, int(port)
+    concurrency = settings.get("MEDIA_CONCURRENCY", "8")
+    if not re.fullmatch(r"[0-9]{1,2}", concurrency) or not 1 <= int(concurrency) <= 32:
+        raise ValueError("MEDIA_CONCURRENCY must be between 1 and 32")
+    return path.resolve(), host_ip, int(port), int(concurrency)
 
 
 def image_name() -> str:
@@ -113,7 +116,7 @@ def ensure_certificate(directory: Path, host_ip: IPv4Address) -> Path:
     return cert
 
 
-def prepare_deployment(directory: Path, image: str, host_ip: IPv4Address, port: int) -> None:
+def prepare_deployment(directory: Path, image: str, host_ip: IPv4Address, port: int, concurrency: int) -> None:
     for name in ("compose.yaml", "nginx.conf", ".env"):
         check_target(directory / name)
     data = directory / "data"
@@ -133,6 +136,7 @@ def prepare_deployment(directory: Path, image: str, host_ip: IPv4Address, port: 
             f"UROCISSA_IMAGE={image}\n"
             f"UROCISSA_UID={os.getuid()}\nUROCISSA_GID={os.getgid()}\n"
             f"UROCISSA_HOST_IP={host_ip}\nUROCISSA_HOST_PORT={port}\n"
+            f"UROCISSA_MEDIA_CONCURRENCY={concurrency}\n"
             f"UROCISSA_PROXY_REVISION={revision.hexdigest()}\n"
         )
         for source in staging.iterdir():
@@ -168,7 +172,7 @@ def initialize_admin(directory: Path, args: list[str]) -> None:
 
 
 def main(action: str) -> None:
-    directory, host_ip, port = deployment()
+    directory, host_ip, port, concurrency = deployment()
     compose = directory / "compose.yaml"
     check_target(compose)
 
@@ -187,7 +191,7 @@ def main(action: str) -> None:
                 ["docker", "buildx", "build", "--load", "-t", image, "-f", "docker/Dockerfile", "."],
                 cwd=ROOT, check=True,
             )
-        prepare_deployment(directory, image, host_ip, port)
+        prepare_deployment(directory, image, host_ip, port, concurrency)
     elif not compose.is_file():
         raise ValueError(f"{compose} not found. Run make docker-run first.")
 

@@ -27,7 +27,7 @@ impl Task for OpenFileTask {
         spawn_blocking(move || open_file_task(&self.path))
             .await
             .expect("blocking task panicked")
-            .map_err(|err| handle_error(err.context("Failed to run hash task")))
+            .map_err(|err| handle_error(err.context("Failed to open media file")))
     }
 }
 

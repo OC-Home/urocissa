@@ -102,6 +102,7 @@ There is no default deployment directory.
 DEPLOY_PATH=/srv/urocissa
 HOST_PORT=8080
 HOST_IP=0.0.0.0
+MEDIA_CONCURRENCY=8
 ADMIN_USER=
 ADMIN_PASSWORD=
 ```
@@ -178,6 +179,42 @@ as the generating user's UID and GID and mounts `./data` at `/data` for
 The first run starts an empty gallery unless you supply existing data.
 Changing `DEPLOY_PATH` creates a separate deployment and never migrates the native
 gallery. Stop or clean the previous deployment before switching paths.
+
+### Server folder imports
+
+Mount any external source in `DEPLOY_PATH/compose.override.yaml` to keep the
+mapping across upgrades. For example, the following publishes a read-only
+photo directory to the backend at `/media`.
+
+```yaml
+services:
+  urocissa:
+    volumes:
+      - type: bind
+        source: /mnt/photos
+        target: /media
+        read_only: true
+        bind:
+          create_host_path: false
+```
+
+After `make docker-run`, select the container path in the import dialog.
+The gallery counts the media first, reads a bounded number of files concurrently,
+then copies and indexes new originals in depth-first filename order. Duplicate
+content is counted separately. Reserve enough free space for originals and previews.
+Stopping discards queued work and interrupts hashing. A file that has started
+publication, including video processing, can take time to finish safely.
+
+Set `MEDIA_CONCURRENCY` in the repository's `.env` to 1–32 (default 8) and rerun
+`make docker-run`. For native launches, use `UROCISSA_MEDIA_CONCURRENCY` in the
+process environment. Imports, watched paths, upload indexing and reindexing
+share the media concurrency limit. Docker also sets the backend open file limit to 65536.
+
+The latest terminal report, including failed paths, lives in
+`data/db/folder-import-last.json` under the Docker deployment. Correct unreadable
+or damaged files and retry just those files from the dialog. Finishing a new job
+replaces that report. A canceled job does not delete files already imported.
+To continue a canceled directory scan, select the same folder again.
 
 The legacy `run_urocissa_docker.sh` launcher uses the published Docker Hub image
 and separate storage under `gallery-backend/`. Use the Make targets above for a

@@ -8,6 +8,12 @@ services:
     # The backend allows 30 seconds to flush queued writes.
     stop_grace_period: 40s
     user: "${UROCISSA_UID:?}:${UROCISSA_GID:?}"
+    environment:
+      UROCISSA_MEDIA_CONCURRENCY: "${UROCISSA_MEDIA_CONCURRENCY:-8}"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     expose:
       - "5673"
     volumes:

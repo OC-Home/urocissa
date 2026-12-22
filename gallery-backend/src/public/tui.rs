@@ -15,7 +15,7 @@ use std::{
 };
 use superconsole::{Component, Dimensions, DrawMode, Line, Lines};
 use terminal_size::{Width, terminal_size};
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::sync::mpsc::{Receiver, Sender};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::public::constant::runtime::CURRENT_NUM_THREADS;
@@ -24,7 +24,7 @@ use crate::public::constant::runtime::CURRENT_NUM_THREADS;
 pub async fn tui_task(
     mut sc: superconsole::SuperConsole,
     dashboard: std::sync::Arc<Dashboard>,
-    mut rx: UnboundedReceiver<String>,
+    mut rx: Receiver<String>,
 ) -> Result<()> {
     crate::operations::initialization::logger::mark_tui_attached();
     let mut tick = tokio::time::interval(std::time::Duration::from_millis(50));
@@ -183,7 +183,7 @@ pub struct Dashboard {
     total_duration: AtomicF64,
 }
 
-pub static LOGGER_TX: OnceLock<UnboundedSender<String>> = OnceLock::new();
+pub static LOGGER_TX: OnceLock<Sender<String>> = OnceLock::new();
 pub static DASHBOARD: LazyLock<Arc<Dashboard>> = LazyLock::new(|| Arc::new(Dashboard::new()));
 
 impl Dashboard {

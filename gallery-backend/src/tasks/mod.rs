@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 pub mod actor;
 pub mod batcher;
 pub mod looper;
+pub mod queue;
 
 pub static INDEX_COORDINATOR: LazyLock<TaskExecutor> =
     LazyLock::new(|| TaskExecutor::new(&INDEX_RUNTIME));

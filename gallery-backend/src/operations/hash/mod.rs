@@ -4,18 +4,24 @@ use blake3::Hasher;
 use rand::{RngExt, distr::Alphanumeric};
 use std::{fs::File, io::Read};
 
-pub fn blake3_hasher(mut file: File) -> Result<ArrayString<64>> {
-    let mut hasher = Hasher::new(); // :contentReference[oaicite:5]{index=5}
+pub fn blake3_hasher(
+    mut file: File,
+    cancel: &tokio_util::sync::CancellationToken,
+) -> Result<Option<ArrayString<64>>> {
+    let mut hasher = Hasher::new();
     let mut buffer = vec![0u8; 512 * 1024];
 
     loop {
+        if cancel.is_cancelled() {
+            return Ok(None);
+        }
         let n = file.read(&mut buffer).context("Failed to read file")?;
         if n == 0 {
             break;
         }
         hasher.update(&buffer[..n]);
     }
-    Ok(hasher.finalize().to_hex())
+    Ok(Some(hasher.finalize().to_hex()))
 }
 
 pub fn generate_random_hash() -> ArrayString<64> {

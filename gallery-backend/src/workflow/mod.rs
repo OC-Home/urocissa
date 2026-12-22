@@ -1,3 +1,4 @@
+use crate::tasks::queue::media_slot;
 use crate::tasks::{
     INDEX_COORDINATOR,
     actor::{
@@ -14,6 +15,7 @@ use anyhow::Result;
 use arrayvec::ArrayString;
 use path_clean::PathClean;
 use std::path::PathBuf;
+use tokio_util::sync::CancellationToken;
 
 use crate::process::media_lock::lock_media;
 
@@ -33,24 +35,59 @@ pub async fn index_with_presigned_metadata(
     presigned: PresignedMetadata,
 ) -> Result<()> {
     let path = path.clean();
+    let _permit = media_slot().await;
+    let cancel = CancellationToken::new();
+    if let Some(hash) = read_hash(path.clone(), &cancel).await? {
+        publish(path, hash, presigned, &cancel).await?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, PartialEq)]
+pub enum ImportOutcome {
+    Imported,
+    Duplicate,
+    Canceled,
+}
+
+pub async fn read_hash(
+    path: PathBuf,
+    cancel: &CancellationToken,
+) -> Result<Option<ArrayString<64>>> {
+    if cancel.is_cancelled() {
+        return Ok(None);
+    }
     let file = INDEX_COORDINATOR
-        .execute_waiting(OpenFileTask::new(path.clone()))
+        .execute_waiting(OpenFileTask::new(path))
         .await??;
+    INDEX_COORDINATOR
+        .execute_waiting(HashTask::new(file, cancel.clone()))
+        .await?
+}
 
-    let hash = INDEX_COORDINATOR
-        .execute_waiting(HashTask::new(file))
-        .await??;
-
-    let _media_guard = lock_media(hash).await;
-
+pub async fn publish(
+    path: PathBuf,
+    hash: ArrayString<64>,
+    presigned: PresignedMetadata,
+    cancel: &CancellationToken,
+) -> Result<ImportOutcome> {
+    let _media_guard = tokio::select! {
+        biased;
+        () = cancel.cancelled() => return Ok(ImportOutcome::Canceled),
+        guard = lock_media(hash) => guard,
+    };
+    // Once publication begins, finish this file so a cancel cannot strand
+    // a partial copy, a missing thumbnail or a half-published video.
     let abstract_data_opt = INDEX_COORDINATOR
         .execute_waiting(DeduplicateTask::new(path.clone(), hash, presigned))
         .await??;
 
     // If the file is already in the database, we can skip further processing.
     let Some(mut abstract_data) = abstract_data_opt else {
-        INDEX_COORDINATOR.execute_detached(DeleteTask::new(path));
-        return Ok(());
+        let _ = INDEX_COORDINATOR
+            .execute_waiting(DeleteTask::new(path))
+            .await;
+        return Ok(ImportOutcome::Duplicate);
     };
 
     abstract_data = INDEX_COORDINATOR
@@ -60,12 +97,14 @@ pub async fn index_with_presigned_metadata(
         .execute_waiting(IndexTask::new(abstract_data))
         .await??;
 
-    INDEX_COORDINATOR.execute_detached(DeleteTask::new(PathBuf::from(&path)));
+    let _ = INDEX_COORDINATOR
+        .execute_waiting(DeleteTask::new(path))
+        .await;
     if abstract_data.is_video() {
         INDEX_COORDINATOR
             .execute_waiting(VideoTask::new(abstract_data))
             .await??;
     }
 
-    Ok(())
+    Ok(ImportOutcome::Imported)
 }

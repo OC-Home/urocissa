@@ -1,8 +1,10 @@
 use crate::public::constant::runtime::INDEX_RUNTIME;
 use crate::public::media::is_valid_media_file;
 use crate::public::structure::config::APP_CONFIG;
+use crate::tasks::queue;
 use crate::{public::error_data::handle_error, workflow::index_for_watch};
 use anyhow::Result;
+use futures::StreamExt;
 use log::{error, info};
 use mini_executor::BatchTask;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -122,87 +124,73 @@ fn start_watcher_task_internal() -> Result<()> {
     Ok(())
 }
 
-fn submit_to_debounce_pool(path: PathBuf) {
-    let now = Instant::now();
-
-    {
-        let mut pool = DEBOUNCE_POOL.lock().unwrap();
-        pool.insert(path.clone(), now);
-    }
-
-    // Start a task to check after 1 second (running on INDEX_RUNTIME)
+// notify invokes the callback on a dedicated OS thread. Backpressure there
+// bounds the map as well: a path occupies one slot until its quiet period ends.
+static WATCH_QUEUE: LazyLock<tokio::sync::mpsc::Sender<PathBuf>> = LazyLock::new(|| {
+    let (tx, paths) = queue::channel(256);
     INDEX_RUNTIME.spawn(async move {
-        sleep(Duration::from_secs(1)).await;
-
-        // Check if there are any events for the same path within this 1 second (i.e., whether the last time is still now)
-        let should_run = {
-            let mut pool = DEBOUNCE_POOL.lock().unwrap();
-            match pool.get(&path).copied() {
-                Some(last) if last == now => {
-                    // Not updated, remove and execute
-                    pool.remove(&path);
-                    true
-                }
-                _ => false, // There are later events or it has been removed, abandon this time
-            }
-        };
-
-        if should_run && is_valid_media_file(&path) {
-            // Really need to do indexing
-            if let Err(e) = index_for_watch(path, None).await {
-                handle_error(e);
-            }
-        }
+        let mut jobs = queue::ordered(paths, *queue::CONCURRENCY, process_event);
+        while jobs.next().await.is_some() {}
     });
+    tx
+});
+
+async fn process_event(path: PathBuf) {
+    let quiet = Duration::from_secs(1);
+    loop {
+        let delay = {
+            let mut pool = DEBOUNCE_POOL.lock().unwrap();
+            let Some(last) = pool.get(&path) else { return };
+            let delay = quiet.saturating_sub(last.elapsed());
+            if delay.is_zero() {
+                pool.remove(&path);
+            }
+            delay
+        };
+        if delay.is_zero() {
+            break;
+        }
+        sleep(delay).await;
+    }
+    if let Err(e) = index_for_watch(path, None).await {
+        handle_error(e);
+    }
+}
+
+fn submit_to_debounce_pool(path: PathBuf) {
+    if !is_valid_media_file(&path) {
+        return;
+    }
+    let previous = DEBOUNCE_POOL
+        .lock()
+        .unwrap()
+        .insert(path.clone(), Instant::now());
+    if previous.is_none() && WATCH_QUEUE.blocking_send(path.clone()).is_err() {
+        DEBOUNCE_POOL.lock().unwrap().remove(&path);
+        error!("Media watcher queue unavailable");
+    }
 }
 
 fn new_watcher() -> Result<RecommendedWatcher> {
     notify::recommended_watcher(move |result: Result<Event, notify::Error>| match result {
-        Ok(event) => {
-            match event.kind {
-                EventKind::Create(_) => {
-                    let mut path_list: HashSet<PathBuf> = HashSet::new();
-
-                    for path in event.paths {
-                        if path.is_file() {
-                            path_list.insert(path);
-                        } else if path.is_dir() {
-                            WalkDir::new(&path)
-                                .into_iter()
-                                .filter_map(std::result::Result::ok)
-                                .filter(|dir_entry| dir_entry.file_type().is_file())
-                                .for_each(|dir_entry| {
-                                    path_list.insert(dir_entry.into_path());
-                                });
-                        }
-                    }
-
-                    for path in path_list {
-                        if is_valid_media_file(&path) {
-                            submit_to_debounce_pool(path);
+        Ok(event) if matches!(event.kind, EventKind::Create(_) | EventKind::Modify(_)) => {
+            for path in event.paths {
+                if path.is_file() {
+                    submit_to_debounce_pool(path);
+                } else if matches!(event.kind, EventKind::Create(_)) && path.is_dir() {
+                    for entry in WalkDir::new(path)
+                        .sort_by_file_name()
+                        .into_iter()
+                        .filter_map(Result::ok)
+                    {
+                        if entry.file_type().is_file() {
+                            submit_to_debounce_pool(entry.into_path());
                         }
                     }
                 }
-
-                EventKind::Modify(_) => {
-                    let mut path_list: HashSet<PathBuf> = HashSet::new();
-
-                    for path in event.paths {
-                        if path.is_file() {
-                            path_list.insert(path);
-                        }
-                    }
-
-                    for path in path_list {
-                        if is_valid_media_file(&path) {
-                            submit_to_debounce_pool(path);
-                        }
-                    }
-                }
-
-                _ => { /* ignore other kinds */ }
             }
         }
+        Ok(_) => {}
         Err(err) => {
             handle_error(anyhow::anyhow!("Watch error: {err:#?}"));
         }
