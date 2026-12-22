@@ -1,0 +1,13 @@
+# Only send build inputs. In particular, exclude .env, media and host build outputs.
+**
+!gallery-backend/Cargo.toml
+!gallery-backend/Cargo.lock
+!gallery-backend/src/**
+!gallery-frontend/package.json
+!gallery-frontend/package-lock.json
+!gallery-frontend/index.html
+!gallery-frontend/tsconfig*.json
+!gallery-frontend/vite.config.ts
+!gallery-frontend/public/**
+!gallery-frontend/src/**
+!docker/entrypoint.sh

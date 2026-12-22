@@ -60,6 +60,29 @@ check-backend: ## Compile-check the Rust backend
 lint: ## Lint the frontend with ESLint
 	cd $(FRONTEND_DIR) && $(NPM) run lint
 
+.PHONY: docker-build docker-config docker-run docker-stop docker-restart docker-logs docker-clean
+
+docker-build: ## Build the version.json image locally and prepare the deployment
+	python3 docker/manage.py build
+
+docker-config: ## Generate compose.yaml and data/ under DEPLOY_PATH from .env
+	python3 docker/manage.py config
+
+docker-run: ## Start or update the local image in the background
+	python3 docker/manage.py run
+
+docker-stop: ## Stop the deployed container
+	python3 docker/manage.py stop
+
+docker-restart: ## Restart the deployed container
+	python3 docker/manage.py restart
+
+docker-logs: ## Follow the deployed container logs
+	python3 docker/manage.py logs
+
+docker-clean: ## Remove the container and network, keeping data and the local image
+	python3 docker/manage.py clean
+
 # Rocket mounts dist/assets during startup and in its router test.
 frontend-assets:
 	@test -f $(FRONTEND_DIR)/dist/index.html && test -d $(FRONTEND_DIR)/dist/assets \

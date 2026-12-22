@@ -90,61 +90,57 @@ The 1-million-record run reached a peak RSS (resident memory) of 502.6 MiB, incl
 
 - **Windows Users**: You can download the installation file directly from the [Releases](https://github.com/hsa00000/urocissa/releases) page.
 
-- **Linux Users**: To instantly set up and try Urocissa using Docker, follow these steps:
+### Build and run a local Docker image
 
-### Quick Setup with Docker
+On Linux, install GNU Make, Python 3.9+, Docker Engine, Buildx and Docker Compose v2.
+From the repository root, copy `.env.example` to `.env` if you have no local configuration.
+Set `DEPLOY_PATH` to an absolute directory on the Docker host that your user can write to.
+Quote paths with spaces. Each Docker target requires this setting in the file.
+There is no default deployment directory.
 
-1. **Clone the Repository**
+```dotenv
+DEPLOY_PATH=/srv/urocissa
+HOST_PORT=8080
+HOST_IP=0.0.0.0
+```
 
-   Start by cloning the Urocissa repository from GitHub:
+The default mapping publishes container port 5673 on port 8080 of all host IPv4
+interfaces. Use `HOST_IP=127.0.0.1` for local access only, or specify the host's LAN
+IPv4 address to bind to that interface. Set `HOST_PORT` to change the published port.
+Restrict access to trusted clients and configure a password before sharing the gallery.
 
-   ```bash
-   git clone https://github.com/hsa00000/urocissa.git
-   ```
+```bash
+make docker-build
+make docker-run
+```
 
-2. **Navigate to the Project Directory**
+The build downloads base images and dependencies, then loads `urocissa:<version>`
+into the local Docker engine. The tag comes from [version.json](version.json).
+The Make targets never push the image. Compose only uses the local image.
+Run both commands again after updating the code or version. Use `make docker-run`
+to apply port or Compose changes. A restart alone keeps the existing container.
 
-   Enter the newly created `urocissa` directory:
+| Command | Effect |
+| --- | --- |
+| `make docker-config` | Prepare the deployment directory without building or starting anything |
+| `make docker-build` | Build and load the image, then generate the deployment files |
+| `make docker-run` | Refresh the configuration and start or update the service in the background |
+| `make docker-stop` | Stop the container |
+| `make docker-restart` | Restart the existing container |
+| `make docker-logs` | Follow the last 100 log lines and new messages |
+| `make docker-clean` | Remove the container and network while keeping the image, configuration and data |
 
-   ```bash
-   cd urocissa
-   ```
+The generated `compose.yaml` lives in `DEPLOY_PATH`. Place customizations such as
+read-only media mounts in `compose.override.yaml` alongside it. Compose runs the app
+as the generating user's UID and GID and mounts `./data` at `/data` for
+`config.json`, `db/`, `object/` and `upload/`. Back up that directory.
+The first run starts an empty gallery unless you supply existing data.
+Changing `DEPLOY_PATH` creates a separate deployment and never migrates the native
+gallery. Stop or clean the previous deployment before switching paths.
 
-3. **Run the Launch Script**
-
-   Execute the `run_urocissa_docker.sh` script to launch Urocissa:
-
-   ```bash
-   bash run_urocissa_docker.sh
-   ```
-
-This script will launch Urocissa. You can access the app using the following link:
-
-[http://127.0.0.1:5673](http://127.0.0.1:5673)
-
-If you want to change the default port or configure a password, refer to the [Configuration Guide](docs/CONFIG.md).
-
-### Quick Update with Docker
-
-1. Navigate to the project directory and pull the latest updates:
-
-   ```bash
-   git pull
-   ```
-
-1. Pull the latest Docker image:
-
-   ```bash
-   docker pull hsa00000/urocissa:latest
-   ```
-
-1. Run the Docker script:
-
-   ```bash
-   bash run_urocissa_docker.sh
-   ```
-
-   This will update and launch Urocissa.
+The legacy `run_urocissa_docker.sh` launcher uses the published Docker Hub image
+and separate storage under `gallery-backend/`. Use the Make targets above for a
+locally built image.
 
 ## Build from Source (Without Using Docker)
 
