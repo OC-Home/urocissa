@@ -103,12 +103,38 @@ fn verify(password: &str, encoded: &str) -> Result<()> {
     Ok(())
 }
 
+fn valid_password(password: &str) -> bool {
+    password.trim().chars().count() >= 12 && password.len() <= 256
+}
+
 fn new_hash(password: &str) -> Result<String> {
-    ensure!(
-        password.trim().chars().count() >= 12 && password.len() <= 256,
-        Rejection::Invalid
-    );
+    ensure!(valid_password(password), Rejection::Invalid);
     hash_password(password)
+}
+
+fn valid_username(username: &str) -> bool {
+    (1..=48).contains(&username.len())
+        && username
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+// Parse only the two bootstrap settings. Values are literal, without shell
+// expansion or escapes. Never include the original line in an error.
+fn admin_value(value: &str) -> Result<&str> {
+    let value = value.trim();
+    if let Some(quote @ ('\'' | '"')) = value.chars().next() {
+        let (literal, rest) = value[1..]
+            .split_once(quote)
+            .context("Unclosed quote in administrator settings")?;
+        let rest = rest.trim_start();
+        ensure!(
+            rest.is_empty() || rest.starts_with('#'),
+            "Invalid text after quoted administrator setting"
+        );
+        return Ok(literal);
+    }
+    Ok(value.split_once(" #").map_or(value, |(v, _)| v.trim_end()))
 }
 
 fn display_name(name: &str) -> Result<String> {
@@ -141,13 +167,7 @@ fn insert_user(
     hash: String,
 ) -> Result<Profile> {
     let username = username.trim().to_ascii_lowercase();
-    ensure!(
-        (1..=48).contains(&username.len())
-            && username
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
-        Rejection::Invalid
-    );
+    ensure!(valid_username(&username), Rejection::Invalid);
     let id = Uuid::new_v4().to_string();
     let profile = Profile {
         id: id.clone(),
@@ -233,6 +253,41 @@ impl Accounts {
 
     pub fn ready(&self) -> Result<bool> {
         Ok(!self.db.begin_read()?.open_table(USERS)?.is_empty()?)
+    }
+
+    fn first_admin_from_env(&self, root: &Path, settings: &str) -> Result<()> {
+        if self.ready()? {
+            return Ok(());
+        }
+        let (mut username, mut password) = ("", "");
+        for line in settings.lines() {
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            match key.trim() {
+                "ADMIN_USER" => username = admin_value(value)?,
+                "ADMIN_PASSWORD" => password = admin_value(value)?,
+                _ => {}
+            }
+        }
+        if username.is_empty() && password.is_empty() {
+            return Ok(());
+        }
+        ensure!(
+            !username.is_empty() && !password.is_empty(),
+            "Set both ADMIN_USER and ADMIN_PASSWORD in .env, or leave both empty"
+        );
+        ensure!(
+            valid_username(username),
+            "Invalid ADMIN_USER (use 1-48 letters, digits, dots, underscores or hyphens)"
+        );
+        ensure!(
+            valid_password(password),
+            "ADMIN_PASSWORD requires at least 12 characters and at most 256 bytes"
+        );
+        self.bootstrap(root, username, password, false)?;
+        println!("First administrator created. Clear ADMIN_USER and ADMIN_PASSWORD in .env.");
+        Ok(())
     }
 
     pub fn bootstrap(
@@ -440,7 +495,7 @@ pub enum Change {
     Reset(String),
     Enabled(bool),
 }
-pub fn load() -> Result<Accounts> {
+fn load_accounts() -> Result<Accounts> {
     use crate::public::{
         constant::storage::get_data_path,
         structure::config::{APP_CONFIG, AppConfig},
@@ -461,6 +516,20 @@ pub fn load() -> Result<Accounts> {
         })
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     }
+    Ok(accounts)
+}
+
+pub fn load() -> Result<Accounts> {
+    let accounts = load_accounts()?;
+    if !accounts.ready()?
+        && let Some(file) = std::env::var_os("UROCISSA_ADMIN_ENV_FILE")
+        && Path::new(&file).try_exists()?
+    {
+        let settings =
+            std::fs::read_to_string(file).context("Cannot read administrator .env file")?;
+        accounts
+            .first_admin_from_env(crate::public::constant::storage::get_data_path(), &settings)?;
+    }
     if !accounts.ready()? {
         log::warn!("Gallery locked. Stop the server and run urocissa admin init <username>.");
     }
@@ -470,12 +539,17 @@ pub fn load() -> Result<Accounts> {
 pub fn cli() -> Result<()> {
     use crate::public::{constant::storage::get_data_path, structure::config::AppConfig};
     let args: Vec<_> = std::env::args().collect();
+    let from_env = args.len() == 3 && args[2] == "init-from-env";
     ensure!(
-        args.len() == 4 && matches!(args[2].as_str(), "init" | "recover"),
-        "Usage: urocissa admin <init|recover> <username>"
+        from_env || (args.len() == 4 && matches!(args[2].as_str(), "init" | "recover")),
+        "Usage: urocissa admin <init|recover> <username> or urocissa admin init-from-env"
     );
     AppConfig::init();
-    let accounts = load()?;
+    let accounts = load_accounts()?;
+    if from_env {
+        let settings = std::io::read_to_string(std::io::stdin())?;
+        return accounts.first_admin_from_env(get_data_path(), &settings);
+    }
     let recover = args[2] == "recover";
     ensure!(
         recover || !accounts.ready()?,
@@ -497,6 +571,72 @@ mod tests {
 
     const PASS: &str = "a unique sample password";
     const NEXT: &str = "another sample password";
+
+    #[test]
+    fn env_creates_once_and_preserves_changed_password_and_sessions() -> Result<()> {
+        let dir = tempdir()?;
+        let now = Utc::now().timestamp();
+        let settings = "ADMIN_USER = 'Owner'\nADMIN_PASSWORD='a $tricky # pass=密码' # test";
+        let db = Accounts::open(dir.path(), None)?;
+        db.first_admin_from_env(dir.path(), settings)?;
+        assert!(dir.path().join(".accounts-initialized").exists());
+        let token = db.login("owner", "a $tricky # pass=密码", now)?;
+        let actor = db.identify(&token, now)?.unwrap();
+        db.change(
+            &actor,
+            "a $tricky # pass=密码",
+            &actor.profile.id,
+            Change::Password(NEXT.into()),
+        )?;
+        let current = db.login("owner", NEXT, now)?;
+        drop(db);
+        let db = Accounts::open(dir.path(), None)?;
+        db.first_admin_from_env(dir.path(), settings)?;
+        db.first_admin_from_env(
+            dir.path(),
+            "ADMIN_USER=other\nADMIN_PASSWORD=another sample password",
+        )?;
+        assert_eq!(db.list("")?.len(), 1);
+        assert!(db.identify(&current, now)?.is_some());
+        assert!(db.login("owner", NEXT, now).is_ok());
+        assert!(db.login("owner", "a $tricky # pass=密码", now).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn env_errors_do_not_disclose_passwords_or_unlock_the_gallery() -> Result<()> {
+        let dir = tempdir()?;
+        let db = Accounts::open(dir.path(), None)?;
+        db.first_admin_from_env(dir.path(), "ADMIN_USER=\nADMIN_PASSWORD=")?;
+        for settings in [
+            "ADMIN_USER=owner",
+            "ADMIN_PASSWORD=secret-very-long",
+            "ADMIN_USER=bad user\nADMIN_PASSWORD=secret-very-long",
+            "ADMIN_USER=owner\nADMIN_PASSWORD=secret",
+            "ADMIN_USER=owner\nADMIN_PASSWORD='secret-unfinished",
+            &format!("ADMIN_USER=owner\nADMIN_PASSWORD=secret{}", "a".repeat(251)),
+        ] {
+            let error = db.first_admin_from_env(dir.path(), settings).unwrap_err();
+            assert!(!format!("{error:#}").contains("secret"));
+        }
+        assert!(!db.ready()?);
+        assert!(!dir.path().join(".accounts-initialized").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_password_takes_priority_over_env() -> Result<()> {
+        let dir = tempdir()?;
+        let db = Accounts::open(dir.path(), Some("legacy"))?;
+        db.first_admin_from_env(
+            dir.path(),
+            "ADMIN_USER=other\nADMIN_PASSWORD=another sample password",
+        )?;
+        assert_eq!(db.list("")?.len(), 1);
+        assert!(db.login("admin", "legacy", Utc::now().timestamp()).is_ok());
+        Ok(())
+    }
+
     #[test]
     fn migration_sessions_survive_restart_but_expire_and_revoke() -> Result<()> {
         let dir = tempdir()?;

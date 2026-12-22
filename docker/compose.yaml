@@ -1,0 +1,43 @@
+# Managed by Urocissa Makefile. Use compose.override.yaml for custom settings.
+name: ${UROCISSA_PROJECT:?Run make docker-config}
+services:
+  urocissa:
+    image: ${UROCISSA_IMAGE:?Run make docker-config}
+    pull_policy: never
+    restart: unless-stopped
+    # The backend allows 30 seconds to flush queued writes.
+    stop_grace_period: 40s
+    user: "${UROCISSA_UID:?}:${UROCISSA_GID:?}"
+    expose:
+      - "5673"
+    volumes:
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          create_host_path: false
+
+  nginx:
+    image: nginx:stable-alpine
+    pull_policy: missing
+    restart: unless-stopped
+    depends_on:
+      - urocissa
+    ports:
+      - "${UROCISSA_HOST_IP:?}:${UROCISSA_HOST_PORT:?}:443"
+    labels:
+      # Recreate the proxy when its bind-mounted config or certificate changes.
+      urocissa.proxy-config: "${UROCISSA_PROXY_REVISION:?}"
+    volumes:
+      - type: bind
+        source: ./nginx.conf
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./certs
+        target: /etc/nginx/certs
+        read_only: true
+        bind:
+          create_host_path: false

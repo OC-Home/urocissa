@@ -32,11 +32,11 @@ build-frontend: ## Type-check and build the frontend into gallery-frontend/dist
 build-backend: ## Build the release backend
 	cd $(BACKEND_DIR) && $(CARGO) build --locked --release --bin urocissa
 
-run: build-frontend ## Build the frontend and run the release app (default port 5673)
-	cd $(BACKEND_DIR) && $(CARGO) run --locked --release --bin urocissa
+run: build-frontend ## Run the release app with optional first admin from .env (port 5673)
+	cd $(BACKEND_DIR) && UROCISSA_ADMIN_ENV_FILE=../.env $(CARGO) run --locked --release --bin urocissa
 
 dev-backend: frontend-assets ## Run the debug backend for Vite (default port 5673)
-	cd $(BACKEND_DIR) && $(CARGO) run --locked --bin urocissa
+	cd $(BACKEND_DIR) && UROCISSA_ADMIN_ENV_FILE=../.env $(CARGO) run --locked --bin urocissa
 
 dev-frontend: ## Start Vite with hot reload on port 5173
 	cd $(FRONTEND_DIR) && $(NPM) run dev -- --port 5173 --strictPort
@@ -80,10 +80,17 @@ docker-admin-recover: ## Recover ADMIN_USER with the Docker service stopped
 docker-build: ## Build the version.json image locally and prepare the deployment
 	python3 docker/manage.py build
 
-docker-config: ## Generate compose.yaml and data/ under DEPLOY_PATH from .env
+docker-config: ## Copy Compose and Nginx, prepare data/ and create missing local TLS certificates
 	python3 docker/manage.py config
 
-docker-run: ## Start or update the local image in the background
+ifeq ($(MAKECMDGOALS),docker config)
+.PHONY: docker config
+docker: docker-config
+config: docker
+	@:
+endif
+
+docker-run: ## Start or update the local image with optional first admin from .env
 	python3 docker/manage.py run
 
 docker-stop: ## Stop the deployed container

@@ -92,7 +92,7 @@ The 1-million-record run reached a peak RSS (resident memory) of 502.6 MiB, incl
 
 ### Build and run a local Docker image
 
-On Linux, install GNU Make, Python 3.9+, Docker Engine, Buildx and Docker Compose v2.
+On Linux, install GNU Make, Python 3.9+, OpenSSL, Docker Engine, Buildx and Docker Compose v2.
 From the repository root, copy `.env.example` to `.env` if you have no local configuration.
 Set `DEPLOY_PATH` to an absolute directory on the Docker host that your user can write to.
 Quote paths with spaces. Each Docker target requires this setting in the file.
@@ -102,26 +102,55 @@ There is no default deployment directory.
 DEPLOY_PATH=/srv/urocissa
 HOST_PORT=8080
 HOST_IP=0.0.0.0
+ADMIN_USER=
+ADMIN_PASSWORD=
 ```
 
-The default mapping publishes container port 5673 on port 8080 of all host IPv4
-interfaces. Use `HOST_IP=127.0.0.1` for local access only, or specify the host's LAN
-IPv4 address to bind to that interface. Set `HOST_PORT` to change the published port.
-Use HTTPS with a reverse proxy that preserves the original Host (including any
-non-default port) and Origin. Restrict direct access to the backend. HTTP login
-is enabled for loopback. Only on a trusted isolated LAN, set `ALLOW_HTTP=true`
-in `.env` to allow unencrypted login from other machines.
+For automatic first-time setup, set both `ADMIN_USER` and `ADMIN_PASSWORD` in the
+repository's `.env` before `make docker-run`. Use a unique password of at least
+12 characters (maximum 256 bytes). Quote it with single quotes to preserve spaces
+and special characters. Restrict the file to your user with `chmod 600 .env`.
+The Make launcher sends only these settings to a one-time container over stdin.
+The password never goes into the generated Compose file. Clear both fields after
+the first successful login. Subsequent starts preserve all accounts and passwords.
+If the locked server is already running without an account, `make docker-run`
+stops the backend to release the database lock before creating the account.
+
+By default, Nginx serves HTTPS on port 8080 on all host IPv4 interfaces.
+Open `https://<host-LAN-IP>:8080/` from the LAN, or
+[https://localhost:8080/](https://localhost:8080/) on the server.
+Set `HOST_IP=127.0.0.1` for local access only, or specify the host's LAN IPv4
+address to bind only to that interface. Set `HOST_PORT` to change the HTTPS port.
+The application's port 5673 is only exposed inside Compose.
 
 ```bash
+make docker-config
 make docker-build
-# Only for an installation with no administrator and no legacy password
-make docker-admin-init ADMIN_USER=admin
 make docker-run
 ```
 
+`make docker-config` (also `make docker config`) copies [compose.yaml](docker/compose.yaml)
+and [nginx.conf](docker/nginx.conf) verbatim into `DEPLOY_PATH`. It writes a separate
+deployment `.env` for Compose with only non-secret values. Build and run also prepare
+these files. To provide your own certificate, place both `certs/fullchain.pem` and
+`certs/privkey.pem` in that directory first. Keep the private key unencrypted for
+unattended startup and readable only by its owner. A partial pair stops setup to
+protect the remaining file.
+
+If neither file exists, OpenSSL creates a local self-signed pair without external
+validation. It includes localhost, loopback and the selected IPv4 address or detected
+host IPs. Existing files are reused. Browsers may warn until the certificate is
+trusted. Verify its fingerprint on the host before trusting it on clients. After
+an IP change, replace the pair or move both files to a secure backup and run
+`make docker-run` to generate a fresh one. Never distribute the private key.
+
+For interactive setup, leave both fields empty and run
+`make docker-admin-init ADMIN_USER=admin` between the two commands. Without
+either setup method or a legacy password, the gallery stays locked.
+
 The build downloads base images and dependencies, then loads `urocissa:<version>`
 into the local Docker engine. The tag comes from [version.json](version.json).
-The Make targets never push the image. Compose only uses the local image.
+The Make targets never push the image. Compose uses the local Urocissa image and pulls the official Nginx image if missing.
 For upgrades, stop the service and back up the entire data directory including
 hidden files. Repeat `make docker-build` and `make docker-run`. An existing global
 password migrates to the account `admin` on startup. A deployment with no password
@@ -132,17 +161,17 @@ to apply port or Compose changes. A restart alone keeps the existing container.
 
 | Command | Effect |
 | --- | --- |
-| `make docker-config` | Prepare the deployment directory without building or starting anything |
+| `make docker-config` | Copy Compose and Nginx configuration and prepare storage and HTTPS certificates |
 | `make docker-build` | Build and load the image, then generate the deployment files |
 | `make docker-run` | Refresh the configuration and start or update the service in the background |
 | `make docker-admin-init ADMIN_USER=admin` | Create the first administrator interactively while stopped |
 | `make docker-admin-recover ADMIN_USER=admin` | Reset a local account password and revoke its sessions while stopped |
-| `make docker-stop` | Stop the container |
-| `make docker-restart` | Restart the existing container |
+| `make docker-stop` | Stop both services |
+| `make docker-restart` | Restart the existing services |
 | `make docker-logs` | Follow the last 100 log lines and new messages |
-| `make docker-clean` | Remove the container and network while keeping the image, configuration and data |
+| `make docker-clean` | Remove both containers and the network while keeping images, configuration, certificates and data |
 
-The generated `compose.yaml` lives in `DEPLOY_PATH`. Place customizations such as
+Edit the tracked files in `docker/` for shared changes. Place local customizations such as
 read-only media mounts in `compose.override.yaml` alongside it. Compose runs the app
 as the generating user's UID and GID and mounts `./data` at `/data` for
 `config.json`, `db/`, `object/` and `upload/`. Back up that directory.
@@ -160,7 +189,7 @@ locally built image.
 
 Install GNU Make, a recent Node.js 22.x release with npm, and the current stable Rust toolchain with Cargo. On Debian or Ubuntu, install the native build tools, OpenSSL headers, and FFmpeg (including `ffprobe`) with `sudo apt install make build-essential pkg-config libssl-dev ffmpeg`.
 
-From the repository root, run `make` for the target list, then `make init` to install the gallery frontend dependencies and fetch the locked Rust dependencies. On a fresh installation, run `make admin-init ADMIN_USER=admin` and enter a password twice (at least 12 characters). With the server stopped, use `make admin-recover ADMIN_USER=admin` to recover an existing account. Run `make run` to build the frontend and start the app at [http://127.0.0.1:5673](http://127.0.0.1:5673) with the default configuration. The backend creates `config.json` and initializes its local redb database on first launch. It uses the OS application data directory by default, or `gallery-backend` if there is already a `db` or `object` directory there.
+From the repository root, run `make` for the target list, then `make init` to install the gallery frontend dependencies and fetch the locked Rust dependencies. On a fresh installation, either set the two administrator fields in the repository’s `.env` before `make run` or `make dev-backend`, or run `make admin-init ADMIN_USER=admin` and enter a password twice (at least 12 characters). Native launches do not need `DEPLOY_PATH`. With the server stopped, use `make admin-recover ADMIN_USER=admin` to recover an existing account. Run `make run` to build the frontend and start the app at [http://127.0.0.1:5673](http://127.0.0.1:5673) with the default configuration. The backend creates `config.json` and initializes its local redb database on first launch. It uses the OS application data directory by default, or `gallery-backend` if there is already a `db` or `object` directory there.
 
 For development with hot reload, start `make dev-backend` in one terminal and `make dev-frontend` in another once the backend is ready. Open [http://localhost:5173](http://localhost:5173). Vite forwards API requests to `127.0.0.1:5673`, so keep the backend on port `5673` for this workflow.
 
