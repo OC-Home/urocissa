@@ -60,6 +60,21 @@ check-backend: ## Compile-check the Rust backend
 lint: ## Lint the frontend with ESLint
 	cd $(FRONTEND_DIR) && $(NPM) run lint
 
+.PHONY: admin-init admin-recover docker-admin-init docker-admin-recover
+export ADMIN_USER ?= admin
+
+admin-init: ## Create the first administrator interactively (stop native server first)
+	cd $(BACKEND_DIR) && $(CARGO) run --locked --release --bin urocissa -- admin init "$$ADMIN_USER"
+
+admin-recover: ## Recover ADMIN_USER interactively with the native server stopped
+	cd $(BACKEND_DIR) && $(CARGO) run --locked --release --bin urocissa -- admin recover "$$ADMIN_USER"
+
+docker-admin-init: ## Create the first administrator in the stopped Docker deployment
+	python3 docker/manage.py init
+
+docker-admin-recover: ## Recover ADMIN_USER with the Docker service stopped
+	python3 docker/manage.py recover
+
 .PHONY: docker-build docker-config docker-run docker-stop docker-restart docker-logs docker-clean
 
 docker-build: ## Build the version.json image locally and prepare the deployment

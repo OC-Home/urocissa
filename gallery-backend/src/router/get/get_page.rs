@@ -222,6 +222,16 @@ pub async fn config() -> AppResult<FrontendResponse> {
     serve_file("index.html").await
 }
 
+#[get("/account")]
+pub async fn account() -> AppResult<FrontendResponse> {
+    serve_file("index.html").await
+}
+
+#[get("/account/admins")]
+pub async fn admins() -> AppResult<FrontendResponse> {
+    serve_file("index.html").await
+}
+
 #[get("/setting")]
 pub async fn setting() -> AppResult<FrontendResponse> {
     serve_file("index.html").await

@@ -20,6 +20,7 @@ pub fn import_config_handler(
 ) -> AppResult<Status> {
     let _ = read_only?;
     let mut config = file.into_inner();
+    config.private.password = None;
     config
         .public
         .write_behind

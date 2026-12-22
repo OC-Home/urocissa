@@ -64,6 +64,26 @@ class LocalDeploymentTest(unittest.TestCase):
             manage.main("config")
             self.assertIn(f'"{ip}:8080:5673"', (self.directory / "compose.yaml").read_text())
 
+    def test_http_must_be_explicit(self):
+        compose = self.directory / "compose.yaml"
+        manage.main("config")
+        self.assertIn('UROCISSA_ALLOW_HTTP: "false"', compose.read_text())
+        self.env.write_text(self.env.read_text() + "ALLOW_HTTP=true\n")
+        manage.main("config")
+        self.assertIn('UROCISSA_ALLOW_HTTP: "true"', compose.read_text())
+        self.env.write_text(self.env.read_text() + "ALLOW_HTTP=invalid\n")
+        with self.assertRaisesRegex(ValueError, "ALLOW_HTTP"):
+            manage.main("run")
+        self.run_docker.assert_not_called()
+
+    @patch.dict(manage.os.environ, {"ADMIN_USER": "alex"})
+    def test_account_commands_use_local_image_and_deployment(self):
+        for action in ("init", "recover"):
+            manage.main(action)
+            call = self.run_docker.call_args
+            self.assertEqual(call.kwargs["cwd"], self.directory)
+            self.assertEqual(call.args[0][-6:], ["--pull", "never", "urocissa", "admin", action, "alex"])
+
     def test_invalid_binding_does_not_deploy(self):
         for setting in ("HOST_IP=invalid", "HOST_IP=", "HOST_PORT=65536", "HOST_PORT=0"):
             self.env.write_text(f'DEPLOY_PATH="{self.directory}"\n{setting}\n')

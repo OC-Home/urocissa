@@ -19,7 +19,7 @@ pub enum CompressedFileResponse {
     NamedFile(NamedFile),
 }
 
-#[get("/object/compressed/<file_path..>")]
+#[get("/object/private/compressed/<file_path..>")]
 pub async fn compressed_file(
     auth_guard: GuardResult<GuardShare>,
     hash_guard: GuardResult<GuardHash>,
@@ -76,7 +76,7 @@ pub async fn compressed_file(
     Ok(result)
 }
 
-#[get("/object/imported/<file_path..>")]
+#[get("/object/private/imported/<file_path..>")]
 pub async fn imported_file(
     auth: GuardResult<GuardShare>,
     hash_guard: GuardResult<GuardHashOriginal>,

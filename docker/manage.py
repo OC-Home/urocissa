@@ -21,7 +21,7 @@ COMMANDS = {
 }
 
 
-def deployment() -> tuple[Path, IPv4Address, int]:
+def deployment() -> tuple[Path, IPv4Address, int, str]:
     env = ROOT / ".env"
     if not env.is_file():
         raise ValueError("missing .env. Copy .env.example to .env and set DEPLOY_PATH.")
@@ -30,7 +30,7 @@ def deployment() -> tuple[Path, IPv4Address, int]:
     for line in env.read_text().splitlines():
         key, _, value = line.partition("=")
         key = key.strip()
-        if key in ("DEPLOY_PATH", "HOST_IP", "HOST_PORT"):
+        if key in ("DEPLOY_PATH", "HOST_IP", "HOST_PORT", "ALLOW_HTTP"):
             fields = shlex.split(value, comments=True)
             if len(fields) > 1:
                 raise ValueError(f"quote {key} in .env if it contains spaces")
@@ -46,7 +46,10 @@ def deployment() -> tuple[Path, IPv4Address, int]:
     port = settings.get("HOST_PORT", "8080")
     if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
         raise ValueError("HOST_PORT in .env must be between 1 and 65535")
-    return path.resolve(), host_ip, int(port)
+    allow_http = settings.get("ALLOW_HTTP", "false").lower()
+    if allow_http not in ("true", "false"):
+        raise ValueError("ALLOW_HTTP must be true or false")
+    return path.resolve(), host_ip, int(port), allow_http
 
 
 def image_name() -> str:
@@ -59,13 +62,13 @@ def image_name() -> str:
     return f"urocissa:{version}"
 
 
-def write_compose(compose: Path, template: str, image: str, host_ip: IPv4Address, port: int) -> None:
+def write_compose(compose: Path, template: str, image: str, host_ip: IPv4Address, port: int, allow_http: str) -> None:
     directory = compose.parent
     data = directory / "data"
     data.mkdir(parents=True, exist_ok=True)
     # Distinct paths may have the same basename. Keep their Compose projects separate.
     content = template.format(
-        image=image, host_ip=host_ip, port=port, uid=os.getuid(), gid=os.getgid(),
+        allow_http=allow_http, image=image, host_ip=host_ip, port=port, uid=os.getuid(), gid=os.getgid(),
         project=hashlib.sha256(os.fsencode(directory)).hexdigest()[:12],
     )
     with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as temp:
@@ -75,29 +78,37 @@ def write_compose(compose: Path, template: str, image: str, host_ip: IPv4Address
 
 
 def main(action: str) -> None:
-    directory, host_ip, port = deployment()
+    directory, host_ip, port, allow_http = deployment()
     compose = directory / "compose.yaml"
     template = (ROOT / "docker/compose.yaml.in").read_text()
     marker = template.splitlines()[0]
     if compose.is_symlink() or (compose.exists() and not compose.read_text().startswith(marker)):
         raise ValueError(f"refusing to replace or manage an unrelated {compose}")
 
-    if action in ("build", "config", "run"):
+    command = COMMANDS.get(action)
+    if action in ("init", "recover"):
+        username = os.environ.get("ADMIN_USER", "admin")
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,48}", username):
+            raise ValueError("Invalid ADMIN_USER")
+        command = [
+            "run", "--rm", "--no-deps", "--pull", "never", "urocissa", "admin", action, username,
+        ]
+    if action in ("build", "config", "run", "init", "recover"):
         image = image_name()
         if action == "build":
             subprocess.run(
                 ["docker", "buildx", "build", "--load", "-t", image, "-f", "docker/Dockerfile", "."],
                 cwd=ROOT, check=True,
             )
-        write_compose(compose, template, image, host_ip, port)
+        write_compose(compose, template, image, host_ip, port, allow_http)
     elif not compose.is_file():
         raise ValueError(f"{compose} not found. Run make docker-run first.")
 
-    if action in COMMANDS:
+    if command is not None:
         args = ["docker", "compose", "-f", "compose.yaml"]
         if (directory / "compose.override.yaml").is_file():
             args.extend(["-f", "compose.override.yaml"])
-        subprocess.run([*args, *COMMANDS[action]], cwd=directory, check=True)
+        subprocess.run([*args, *command], cwd=directory, check=True)
 
 
 if __name__ == "__main__":

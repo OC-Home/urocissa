@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from 'vue'
+import { logout } from '@/store/session'
 import { useRoute } from 'vue-router'
 import { useDisplay } from 'vuetify'
 import SavedSearchSection from '@/components/SavedSearch/SavedSearchSection.vue'
@@ -64,6 +65,22 @@ onMounted(() => {
     <SavedSearchSection v-if="savedSearchStore.searches.length" />
     <template #append>
       <v-list nav slim bg-color="transparent" class="pa-3">
+        <v-list-item
+          to="/account"
+          :active="route.name === 'account'"
+          prepend-icon="mdi-account-group-outline"
+          title="账号管理"
+          rounded="lg"
+          color="primary"
+          @click="moreOpen = false"
+        />
+        <v-list-item
+          v-if="smAndDown"
+          prepend-icon="mdi-logout"
+          title="退出登录"
+          rounded="lg"
+          @click="logout"
+        />
         <v-list-item
           to="/setting"
           prepend-icon="mdi-cog-outline"

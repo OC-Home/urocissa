@@ -39,6 +39,7 @@ type BaseName =
   | 'album'
   | 'tags'
   | 'login'
+  | 'account'
   | 'share'
   | 'links'
   | 'config'

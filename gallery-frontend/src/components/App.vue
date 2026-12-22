@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { session, connectionError, logoutFailed, logout } from '@/store/session'
 import { useRoute } from 'vue-router'
 import { computed, onBeforeMount } from 'vue'
 import { useScrollbarStore } from '@/store/scrollbarStore'
@@ -48,6 +49,10 @@ onBeforeMount(async () => {
   await constStore.loadConcurrencyNumber()
   await constStore.loadShowFilenameChip()
 })
+
+function retryConnection() {
+  window.location.reload()
+}
 </script>
 
 <template>
@@ -57,31 +62,44 @@ onBeforeMount(async () => {
     @dragover.prevent
     @drop.prevent
   >
-    <Drawer v-if="showNavigation" />
-    <v-main class="h-screen">
-      <DropZoneModal v-if="!configStore.isMobile" />
-      <v-sheet v-if="showNavigation" class="d-flex flex-column h-100">
-        <HomeMainBar />
-        <v-sheet class="flex-grow-1 min-h-0">
-          <router-view :key="routeKey" />
-        </v-sheet>
-      </v-sheet>
-      <router-view v-else :key="routeKey" />
+    <v-main v-if="logoutFailed || connectionError" class="d-flex align-center justify-center">
+      <v-empty-state
+        icon="mdi-cloud-off-outline"
+        :title="logoutFailed ? '未能确认退出登录' : '暂时无法验证登录状态'"
+        action-text="重试"
+        @click:action="logoutFailed ? logout() : retryConnection()"
+      />
     </v-main>
-    <!-- Keep persistent snackbars out of the overlay stack so ESC reaches active overlays. -->
-    <v-snackbar-queue
-      v-model="messageStore.queue"
-      timeout="2500"
-      :close-on-back="false"
-      :_disable-global-stack="true"
-    />
-    <EditTagsModal v-if="modalStore.showEditTagsModal" />
-    <EditAlbumsModal v-if="modalStore.showEditAlbumsModal" />
-    <EditBatchTagsModal v-if="modalStore.showBatchEditTagsModal" />
-    <EditBatchAlbumsModal v-if="modalStore.showBatchEditAlbumsModal" />
-    <UploadModal v-if="modalStore.showUploadModal && route.name !== 'upload'" />
-    <ReindexModal />
-    <EditTimestampModal v-if="modalStore.timestampContext !== null" />
+    <v-main v-else-if="!session" class="h-screen">
+      <router-view v-if="route.name === 'login'" />
+    </v-main>
+    <template v-else>
+      <Drawer v-if="showNavigation" />
+      <v-main class="h-screen">
+        <DropZoneModal v-if="!configStore.isMobile" />
+        <v-sheet v-if="showNavigation" class="d-flex flex-column h-100">
+          <HomeMainBar />
+          <v-sheet class="flex-grow-1 min-h-0">
+            <router-view :key="routeKey" />
+          </v-sheet>
+        </v-sheet>
+        <router-view v-else :key="routeKey" />
+      </v-main>
+      <!-- Keep persistent snackbars out of the overlay stack so ESC reaches active overlays. -->
+      <v-snackbar-queue
+        v-model="messageStore.queue"
+        timeout="2500"
+        :close-on-back="false"
+        :_disable-global-stack="true"
+      />
+      <EditTagsModal v-if="modalStore.showEditTagsModal" />
+      <EditAlbumsModal v-if="modalStore.showEditAlbumsModal" />
+      <EditBatchTagsModal v-if="modalStore.showBatchEditTagsModal" />
+      <EditBatchAlbumsModal v-if="modalStore.showBatchEditAlbumsModal" />
+      <UploadModal v-if="modalStore.showUploadModal && route.name !== 'upload'" />
+      <ReindexModal />
+      <EditTimestampModal v-if="modalStore.timestampContext !== null" />
+    </template>
   </v-app>
 </template>
 

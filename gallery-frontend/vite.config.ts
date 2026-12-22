@@ -43,39 +43,39 @@ export default defineConfig({
     proxy: {
       '/json': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true
+        changeOrigin: false
       },
       '/assets': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true
+        changeOrigin: false
       },
       '/put': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true
+        changeOrigin: false
       },
       '/delete': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true
+        changeOrigin: false
       },
       '/edit_album': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true
+        changeOrigin: false
       },
       '/edit_sync_path': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true
+        changeOrigin: false
       },
       '/edit_priority_list': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true
+        changeOrigin: false
       },
       '/import_path': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true
+        changeOrigin: false
       },
       '/upload': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true,
+        changeOrigin: false,
         bypass: (request) => {
           if (
             (request.method === 'GET' || request.method === 'HEAD') &&
@@ -87,23 +87,23 @@ export default defineConfig({
       },
       '/create_album': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true
+        changeOrigin: false
       },
       '/query': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true
+        changeOrigin: false
       },
       '/get': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true
+        changeOrigin: false
       },
       '/post': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true
+        changeOrigin: false
       },
       '/object': {
         target: 'http://127.0.0.1:5673',
-        changeOrigin: true
+        changeOrigin: false
       }
     }
   }

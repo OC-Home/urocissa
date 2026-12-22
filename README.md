@@ -107,17 +107,27 @@ HOST_IP=0.0.0.0
 The default mapping publishes container port 5673 on port 8080 of all host IPv4
 interfaces. Use `HOST_IP=127.0.0.1` for local access only, or specify the host's LAN
 IPv4 address to bind to that interface. Set `HOST_PORT` to change the published port.
-Restrict access to trusted clients and configure a password before sharing the gallery.
+Use HTTPS with a reverse proxy that preserves the original Host (including any
+non-default port) and Origin. Restrict direct access to the backend. HTTP login
+is enabled for loopback. Only on a trusted isolated LAN, set `ALLOW_HTTP=true`
+in `.env` to allow unencrypted login from other machines.
 
 ```bash
 make docker-build
+# Only for an installation with no administrator and no legacy password
+make docker-admin-init ADMIN_USER=admin
 make docker-run
 ```
 
 The build downloads base images and dependencies, then loads `urocissa:<version>`
 into the local Docker engine. The tag comes from [version.json](version.json).
 The Make targets never push the image. Compose only uses the local image.
-Run both commands again after updating the code or version. Use `make docker-run`
+For upgrades, stop the service and back up the entire data directory including
+hidden files. Repeat `make docker-build` and `make docker-run`. An existing global
+password migrates to the account `admin` on startup. A deployment with no password
+stays locked until you initialize the first account. All gallery access, including
+old share links, requires an administrator session. See the
+[account guide](docs/account-management/README.md) for recovery and migration. Use `make docker-run`
 to apply port or Compose changes. A restart alone keeps the existing container.
 
 | Command | Effect |
@@ -125,6 +135,8 @@ to apply port or Compose changes. A restart alone keeps the existing container.
 | `make docker-config` | Prepare the deployment directory without building or starting anything |
 | `make docker-build` | Build and load the image, then generate the deployment files |
 | `make docker-run` | Refresh the configuration and start or update the service in the background |
+| `make docker-admin-init ADMIN_USER=admin` | Create the first administrator interactively while stopped |
+| `make docker-admin-recover ADMIN_USER=admin` | Reset a local account password and revoke its sessions while stopped |
 | `make docker-stop` | Stop the container |
 | `make docker-restart` | Restart the existing container |
 | `make docker-logs` | Follow the last 100 log lines and new messages |
@@ -148,7 +160,7 @@ locally built image.
 
 Install GNU Make, a recent Node.js 22.x release with npm, and the current stable Rust toolchain with Cargo. On Debian or Ubuntu, install the native build tools, OpenSSL headers, and FFmpeg (including `ffprobe`) with `sudo apt install make build-essential pkg-config libssl-dev ffmpeg`.
 
-From the repository root, run `make` for the target list, then `make init` to install the gallery frontend dependencies and fetch the locked Rust dependencies. Run `make run` to build the frontend and start the app at [http://127.0.0.1:5673](http://127.0.0.1:5673) with the default configuration. The backend creates `config.json` and initializes its local redb database on first launch. It uses the OS application data directory by default, or `gallery-backend` if there is already a `db` or `object` directory there.
+From the repository root, run `make` for the target list, then `make init` to install the gallery frontend dependencies and fetch the locked Rust dependencies. On a fresh installation, run `make admin-init ADMIN_USER=admin` and enter a password twice (at least 12 characters). With the server stopped, use `make admin-recover ADMIN_USER=admin` to recover an existing account. Run `make run` to build the frontend and start the app at [http://127.0.0.1:5673](http://127.0.0.1:5673) with the default configuration. The backend creates `config.json` and initializes its local redb database on first launch. It uses the OS application data directory by default, or `gallery-backend` if there is already a `db` or `object` directory there.
 
 For development with hot reload, start `make dev-backend` in one terminal and `make dev-frontend` in another once the backend is ready. Open [http://localhost:5173](http://localhost:5173). Vite forwards API requests to `127.0.0.1:5673`, so keep the backend on port `5673` for this workflow.
 

@@ -7,7 +7,6 @@ import { useInitializedStore } from '@/store/initializedStore'
 import type { AppConfig } from '@/api/config'
 import PageTemplate from './PageLayout/PageTemplate.vue'
 import DisplaySettings from './Config/DisplaySettings.vue'
-import ChangePassword from './Config/ChangePassword.vue'
 import StorageAndSync from './Config/StorageAndSync.vue'
 import FolderImport from './Config/FolderImport.vue'
 import AdvancedConfig from './Config/AdvancedConfig.vue'
@@ -62,7 +61,11 @@ onBeforeUnmount(() => { initializedStore.initialized = false })
         <v-row v-else-if="localSettings" density="comfortable">
           <v-col cols="12" lg="6">
             <v-row density="comfortable">
-              <ChangePassword v-model:has-password="localSettings.hasPassword" />
+              <v-col cols="12">
+                <v-list border rounded="lg">
+                  <v-list-item to="/account" title="我的账号" subtitle="修改个人资料和登录密码" prepend-icon="mdi-account-circle-outline" append-icon="mdi-chevron-right" />
+                </v-list>
+              </v-col>
               <StorageAndSync v-model:sync-paths="localSettings.syncPaths" />
             </v-row>
           </v-col>

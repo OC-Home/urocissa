@@ -11,12 +11,15 @@ pub mod guard_read_only_mode;
 pub mod guard_share;
 pub mod guard_timestamp;
 pub mod guard_upload;
+pub mod session;
 
 #[cfg(test)]
 mod token_tests;
 
 pub fn generate_fairing_routes() -> Vec<Route> {
     routes![
+        session::forbidden,
+        session::home,
         guard_timestamp::renew_timestamp_token,
         guard_hash::renew_hash_token
     ]

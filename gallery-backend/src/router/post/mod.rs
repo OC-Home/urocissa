@@ -8,8 +8,7 @@ pub mod import_folder;
 pub mod post_upload;
 
 pub fn generate_post_routes() -> Vec<Route> {
-    routes![
-        authenticate::authenticate,
+    let mut routes = routes![
         create_album::create_non_empty_album,
         create_album::create_empty_album,
         post_upload::upload,
@@ -18,5 +17,7 @@ pub fn generate_post_routes() -> Vec<Route> {
         import_folder::start_folder_import_handler,
         import_folder::cancel_folder_import_handler,
         crate::router::saved_searches::create_saved_search
-    ]
+    ];
+    routes.extend(authenticate::routes());
+    routes
 }

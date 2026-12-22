@@ -202,3 +202,14 @@ export async function clearShareInfo(albumId: string, shareId: string): Promise<
     }
   })
 }
+export async function clearMediaCredentials() {
+  const db = await openHashDB()
+  if (!db) return
+  const tx = db.transaction([HASH_STORE_NAME, SHARE_STORE_NAME], 'readwrite')
+  tx.objectStore(HASH_STORE_NAME).clear()
+  tx.objectStore(SHARE_STORE_NAME).clear()
+  db.close()
+  await new Promise<void>((resolve) => {
+    tx.oncomplete = tx.onabort = () => { resolve() }
+  })
+}

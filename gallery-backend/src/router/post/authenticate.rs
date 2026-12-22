@@ -1,33 +1,312 @@
-use rocket::post;
-use rocket::serde::json::Json;
+use crate::{
+    router::fairing::session::COOKIE,
+    storage::accounts::{Accounts, Change, Identity, LIFETIME, Profile, Rejection},
+};
+use chrono::Utc;
+use rocket::{
+    Request, State,
+    http::{Cookie, CookieJar, SameSite, Status},
+    request::{FromRequest, Outcome},
+    serde::json::Json,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+    time::{Duration, Instant},
+};
+use tokio::sync::Semaphore;
 
-use crate::public::structure::config::APP_CONFIG;
-use crate::router::claims::claims::Claims;
-use crate::router::{AppError, AppResult, ErrorKind};
+pub fn routes() -> Vec<rocket::Route> {
+    routes![
+        authenticate,
+        session,
+        logout,
+        profile,
+        password,
+        admins,
+        create,
+        reset,
+        status
+    ]
+}
 
-#[post("/post/authenticate", data = "<password>")]
-pub fn authenticate(password: Json<String>) -> AppResult<Json<String>> {
-    // Trim input password to match storage behavior
-    let input_password = password.into_inner().trim().to_string();
+type Api<T> = Result<T, Status>;
+static HASH_LIMIT: Semaphore = Semaphore::const_new(4);
 
-    let current_password = APP_CONFIG
-        .get()
-        .unwrap()
-        .read()
-        .unwrap()
-        .private
-        .password
-        .clone();
-
-    let is_valid = match current_password {
-        Some(pwd) => input_password == pwd,
-        None => true,
-    };
-
-    if is_valid {
-        let token = Claims::new_admin().encode()?;
-        Ok(Json(token))
-    } else {
-        Err(AppError::new(ErrorKind::Auth, "Invalid password").context("Authentication failed"))
+fn map_error(err: anyhow::Error) -> Status {
+    match err.downcast_ref::<Rejection>() {
+        Some(Rejection::Revoked) => Status::Unauthorized,
+        Some(Rejection::Credentials) => Status::Forbidden,
+        Some(Rejection::Conflict) => Status::Conflict,
+        Some(Rejection::Missing) => Status::NotFound,
+        Some(Rejection::Invalid) => Status::BadRequest,
+        None => {
+            log::error!("Account operation failed: {err}");
+            Status::InternalServerError
+        }
     }
+}
+
+async fn blocking<T: Send + 'static>(
+    db: &State<Accounts>,
+    f: impl FnOnce(Accounts) -> anyhow::Result<T> + Send + 'static,
+) -> Api<T> {
+    let permit = HASH_LIMIT
+        .try_acquire()
+        .map_err(|_| Status::TooManyRequests)?;
+    let accounts = db.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        f(accounts).map_err(map_error)
+    })
+    .await
+    .map_err(|_| Status::InternalServerError)?
+}
+
+pub struct Client {
+    source: String,
+    secure: bool,
+}
+#[rocket::async_trait]
+impl<'r> FromRequest<'r> for Client {
+    type Error = ();
+    async fn from_request(req: &'r Request<'_>) -> Outcome<Self, Self::Error> {
+        let source = req
+            .remote()
+            .and_then(|r| r.tcp())
+            .map(|addr| addr.ip().to_string())
+            .unwrap_or_default();
+        let secure = req
+            .headers()
+            .get_one("Origin")
+            .is_some_and(|o| o.starts_with("https://"));
+        Outcome::Success(Self { source, secure })
+    }
+}
+
+type Attempts = HashMap<String, (Instant, u32)>;
+static ATTEMPTS: LazyLock<Mutex<Attempts>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+fn limit(source: &str, name: &str) -> Api<()> {
+    let mut entries = ATTEMPTS.lock().map_err(|_| Status::InternalServerError)?;
+    entries.retain(|_, (at, _)| at.elapsed() < Duration::from_secs(60));
+    for (key, max) in [
+        (format!("ip:{source}"), 60),
+        (format!("user:{}", name.trim().to_ascii_lowercase()), 10),
+    ] {
+        let counter = entries.entry(key).or_insert((Instant::now(), 0));
+        if counter.1 >= max {
+            return Err(Status::TooManyRequests);
+        }
+        counter.1 += 1;
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Login {
+    username: String,
+    password: String,
+}
+
+#[post("/post/authenticate", format = "json", data = "<form>")]
+pub async fn authenticate(
+    db: &State<Accounts>,
+    client: Client,
+    cookies: &CookieJar<'_>,
+    form: Json<Login>,
+) -> Api<Status> {
+    let form = form.into_inner();
+    if form.username.len() > 128 || form.password.len() > 4096 {
+        return Err(Status::Unauthorized);
+    }
+    limit(&client.source, &form.username)?;
+    let token = blocking(db, move |db| {
+        db.login(&form.username, &form.password, Utc::now().timestamp())
+    })
+    .await
+    .map_err(|status| {
+        if status == Status::Forbidden {
+            Status::Unauthorized
+        } else {
+            status
+        }
+    })?;
+    cookies.add(
+        Cookie::build((COOKIE, token))
+            .http_only(true)
+            .secure(client.secure)
+            .path("/")
+            .same_site(SameSite::Lax)
+            .max_age(rocket::time::Duration::seconds(LIFETIME)),
+    );
+    cookies.remove(Cookie::build("jwt").path("/"));
+    Ok(Status::NoContent)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Info {
+    user: Profile,
+    expires_at: i64,
+    csrf: String,
+}
+
+#[get("/get/session")]
+fn session(mut actor: Identity) -> Json<Info> {
+    actor.profile.last_login = actor.previous_login;
+    Json(Info {
+        user: actor.profile,
+        expires_at: actor.expires,
+        csrf: actor.csrf,
+    })
+}
+
+#[post("/post/logout")]
+fn logout(actor: Identity, db: &State<Accounts>, cookies: &CookieJar<'_>) -> Api<Status> {
+    db.logout(&actor).map_err(map_error)?;
+    cookies.remove(Cookie::build(COOKIE).path("/"));
+    Ok(Status::NoContent)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Rename {
+    display_name: String,
+}
+
+#[put("/put/account/profile", format = "json", data = "<form>")]
+fn profile(actor: Identity, db: &State<Accounts>, form: Json<Rename>) -> Api<Json<Profile>> {
+    db.rename(&actor, &form.display_name)
+        .map(Json)
+        .map_err(map_error)
+}
+
+#[derive(Serialize)]
+struct Listing {
+    items: Vec<Profile>,
+    total: usize,
+}
+
+#[get("/get/admins?<q>&<page>")]
+fn admins(
+    _actor: Identity,
+    db: &State<Accounts>,
+    q: Option<&str>,
+    page: Option<usize>,
+) -> Api<Json<Listing>> {
+    let rows = db.list(q.unwrap_or_default()).map_err(map_error)?;
+    let total = rows.len();
+    let offset = page.unwrap_or(1).saturating_sub(1).saturating_mul(20);
+    Ok(Json(Listing {
+        items: rows.into_iter().skip(offset).take(20).collect(),
+        total,
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NewAccount {
+    username: String,
+    display_name: String,
+    password: String,
+    current_password: String,
+}
+
+#[post("/post/admins", format = "json", data = "<form>")]
+async fn create(
+    actor: Identity,
+    db: &State<Accounts>,
+    form: Json<NewAccount>,
+) -> Api<Json<Profile>> {
+    limit("admin", &actor.profile.id)?;
+    blocking(db, move |db| {
+        db.create(
+            &actor,
+            &form.current_password,
+            &form.username,
+            &form.display_name,
+            &form.password,
+        )
+    })
+    .await
+    .map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Password {
+    current_password: String,
+    password: String,
+}
+
+#[put("/put/account/password", format = "json", data = "<form>")]
+async fn password(
+    actor: Identity,
+    db: &State<Accounts>,
+    cookies: &CookieJar<'_>,
+    form: Json<Password>,
+) -> Api<Status> {
+    limit("admin", &actor.profile.id)?;
+    let form = form.into_inner();
+    blocking(db, move |db| {
+        db.change(
+            &actor,
+            &form.current_password,
+            &actor.profile.id,
+            Change::Password(form.password),
+        )
+    })
+    .await?;
+    cookies.remove(Cookie::build(COOKIE).path("/"));
+    Ok(Status::NoContent)
+}
+
+#[put("/put/admins/<id>/password", format = "json", data = "<form>")]
+async fn reset(
+    actor: Identity,
+    id: String,
+    db: &State<Accounts>,
+    form: Json<Password>,
+) -> Api<Json<Profile>> {
+    limit("admin", &actor.profile.id)?;
+    let form = form.into_inner();
+    blocking(db, move |db| {
+        db.change(
+            &actor,
+            &form.current_password,
+            &id,
+            Change::Reset(form.password),
+        )
+    })
+    .await
+    .map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct UpdateStatus {
+    current_password: String,
+    enabled: bool,
+}
+
+#[put("/put/admins/<id>/status", format = "json", data = "<form>")]
+async fn status(
+    actor: Identity,
+    id: String,
+    db: &State<Accounts>,
+    form: Json<UpdateStatus>,
+) -> Api<Json<Profile>> {
+    limit("admin", &actor.profile.id)?;
+    blocking(db, move |db| {
+        db.change(
+            &actor,
+            &form.current_password,
+            &id,
+            Change::Enabled(form.enabled),
+        )
+    })
+    .await
+    .map(Json)
 }

@@ -30,7 +30,7 @@ pub fn get_config_handler(auth: GuardResult<GuardShare>) -> AppResult<Json<Publi
     let config = APP_CONFIG.get().unwrap().read().unwrap();
     let response = PublicConfigResponse {
         public: config.public.clone(),
-        has_password: config.private.password.is_some(),
+        has_password: true,
         has_discord_hook: config.private.discord_hook_url.is_some(),
         has_auth_key: config.private.auth_key.is_some(),
     };
@@ -40,9 +40,11 @@ pub fn get_config_handler(auth: GuardResult<GuardShare>) -> AppResult<Json<Publi
 #[get("/get/config/export")]
 pub fn export_config_handler(auth: GuardResult<GuardAuth>) -> AppResult<(ContentType, String)> {
     let _ = auth?;
-    // Export remains full config for backup purposes
+    // Authentication records and password hashes never enter the config export.
     let config = APP_CONFIG.get().unwrap().read().unwrap();
-    let json = serde_json::to_string_pretty(&*config).unwrap_or_default();
+    let mut export = config.clone();
+    export.private.password = None;
+    let json = serde_json::to_string_pretty(&export).unwrap_or_default();
     Ok((ContentType::JSON, json))
 }
 

@@ -8,4 +8,4 @@ if [ -n "${UROCISSA_PATH:-}" ]; then
         ln -s /app/gallery-frontend ../gallery-frontend
     fi
 fi
-exec /app/gallery-backend/urocissa
+exec /app/gallery-backend/urocissa "$@"

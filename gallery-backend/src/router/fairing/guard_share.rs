@@ -2,9 +2,8 @@ use rocket::Request;
 use rocket::http::Status;
 use rocket::request::{FromRequest, Outcome};
 
-use super::VALIDATION;
 use super::auth_utils::{
-    try_jwt_cookie_auth, try_resolve_share_from_headers, try_resolve_share_from_query,
+    require_admin, try_resolve_share_from_headers, try_resolve_share_from_query,
 };
 use crate::public::error::{AppError, ErrorKind};
 use crate::router::GuardError;
@@ -19,6 +18,12 @@ impl<'r> FromRequest<'r> for GuardShare {
     type Error = GuardError;
 
     async fn from_request(req: &'r Request<'_>) -> Outcome<Self, Self::Error> {
+        if super::session::identity(req).is_none() {
+            return Outcome::Error((
+                Status::Unauthorized,
+                AppError::new(ErrorKind::Auth, "Login required"),
+            ));
+        }
         // headers
         match try_resolve_share_from_headers(req) {
             Ok(Some(claims)) => return Outcome::Success(GuardShare { claims }),
@@ -39,8 +44,8 @@ impl<'r> FromRequest<'r> for GuardShare {
             }
         }
 
-        // Fall back to JWT cookie authentication (Admin)
-        match try_jwt_cookie_auth(req, &VALIDATION) {
+        // Fall back to session authentication (Admin)
+        match require_admin(req) {
             Ok(claims) => return Outcome::Success(GuardShare { claims }),
             Err(err) => {
                 return Outcome::Error((

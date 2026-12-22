@@ -13,6 +13,7 @@ import { galleryFilters, type GalleryRoute } from './galleryFilters'
 import { createRoute } from './createRoute'
 import { tagsRoute } from './tagsRoute'
 import { linksRoute } from './linksRoute'
+import { checkSession, session } from '@/store/session'
 import { loginRoute } from './loginRoute'
 import { shareRoute } from './shareRoute'
 import { configRoute } from './configRoute'
@@ -32,6 +33,17 @@ const simpleRoutes: RouteRecordRaw[] = [
   tagsRoute,
   linksRoute,
   loginRoute,
+  {
+    path: '/account/:section(admins)?',
+    name: 'account',
+    component: () => import('@/components/Account/AccountPage.vue'),
+    meta: {
+      level: 1,
+      getParentPage: () => ({ name: 'home', params: {}, query: {} }),
+      baseName: 'account',
+      getChildPage: () => ({ name: 'account', params: {}, query: {} })
+    }
+  },
   shareRoute,
   configRoute,
   { path: '/config', redirect: { name: 'config', query: { tab: 'server' } } },
@@ -48,6 +60,13 @@ const routes: RouteRecordRaw[] = [...simpleRoutes, ...galleryRoutes]
 const router = createRouter({
   history: createWebHistory(),
   routes
+})
+
+router.beforeEach(async to => {
+  if (!session.value) await checkSession()
+  if (!session.value && to.name !== 'login') return { name: 'login', replace: true }
+  if (session.value && to.name === 'login') return { name: 'home', replace: true }
+  return true
 })
 
 // Update the browser tab title based on the current route
@@ -71,6 +90,7 @@ router.afterEach((to) => {
     tags: '标签',
     links: '分享链接',
     login: '登录',
+    account: '账号管理',
     share: '分享',
     config: '设置',
     upload: '上传'

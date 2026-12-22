@@ -1,9 +1,9 @@
+import { endSession, expired, protectWrite } from '@/store/session'
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios'
 import { errorDisplay } from '@/script/utils/errorDisplay'
 import { useShareStore } from '@/store/shareStore'
 import { useModalStore } from '@/store/modalStore'
 import { useMessageStore } from '@/store/messageStore'
-import { useRedirectionStore } from '@/store/redirectionStore'
 
 // --- Constants ---
 const HEADERS = {
@@ -37,8 +37,7 @@ const isThrottled401 = createThrottler(1000)
 const getStores = () => ({
   shareStore: useShareStore('mainId'),
   modalStore: useModalStore('mainId'),
-  messageStore: useMessageStore('mainId'),
-  redirectionStore: useRedirectionStore('mainId')
+  messageStore: useMessageStore('mainId')
 })
 
 // --- Error Handlers ---
@@ -88,15 +87,14 @@ function handleShareError(error: AxiosError, stores: ReturnType<typeof getStores
 /**
  * Handles standard application errors (Auth, Permissions, Generic).
  */
-async function handleGeneralError(error: AxiosError, stores: ReturnType<typeof getStores>) {
-  const { messageStore, redirectionStore } = stores
+function handleGeneralError(error: AxiosError, stores: ReturnType<typeof getStores>) {
+  const { messageStore } = stores
   const status = error.response?.status
 
   switch (status) {
     case 401:
       if (isThrottled401()) return // Prevent duplicate snackbars/redirects
-      messageStore.error('Session expired or unauthorized. Please login.')
-      await redirectionStore.redirectionToLogin()
+      messageStore.error('资源授权已过期，请刷新后重试')
       break
 
     case 403: {
@@ -121,8 +119,12 @@ async function handleGeneralError(error: AxiosError, stores: ReturnType<typeof g
 /**
  * Main Error Interceptor Logic
  */
-async function handleAxiosResponseError(error: AxiosError) {
+function handleAxiosResponseError(error: AxiosError) {
   if (!error.response) return Promise.reject(error)
+  if (expired(error)) {
+    endSession()
+    return Promise.reject(error)
+  }
 
   // Route-resource failures are rendered inside the highest matched route layer.
   // Keep authentication handling global, but avoid a duplicate snackbar for all
@@ -141,7 +143,7 @@ async function handleAxiosResponseError(error: AxiosError) {
   if (isSharePage) {
     handleShareError(error, stores)
   } else {
-    await handleGeneralError(error, stores)
+    handleGeneralError(error, stores)
   }
 
   return Promise.reject(error)
@@ -172,7 +174,7 @@ export function setupMainAxiosInterceptor() {
       }
     }
 
-    return config
+    return protectWrite(config)
   })
 
   // Response Interceptor

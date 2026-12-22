@@ -8,6 +8,8 @@ services:
     # The backend allows 30 seconds to flush queued writes.
     stop_grace_period: 40s
     user: "{uid}:{gid}"
+    environment:
+      UROCISSA_ALLOW_HTTP: "{allow_http}"
     ports:
       - "{host_ip}:{port}:5673"
     volumes:

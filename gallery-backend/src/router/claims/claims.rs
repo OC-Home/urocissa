@@ -47,6 +47,7 @@ impl Claims {
         }
     }
 
+    #[cfg(test)]
     pub fn encode(&self) -> crate::router::AppResult<String> {
         super::sign(self)
     }

@@ -26,6 +26,13 @@ use storage::migration::prepare_storage;
 
 #[allow(clippy::too_many_lines)]
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("admin") {
+        if let Err(err) = storage::accounts::cli() {
+            eprintln!("Account operation failed: {err:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
     // Initialize logger first thing
     let tui_events_rx = initialize_logger();
     performance::initialize();
@@ -49,6 +56,13 @@ fn main() {
 
     // Initialize core subsystems (Config, DB, FFmpeg checks)
     initialize();
+    let accounts = match storage::accounts::load() {
+        Ok(accounts) => accounts,
+        Err(error) => {
+            eprintln!("Identity database initialization failed: {error:#}");
+            std::process::exit(1);
+        }
+    };
 
     #[cfg(feature = "performance-test")]
     eprintln!("performance startup: subsystems initialized");
@@ -163,7 +177,7 @@ fn main() {
         eprintln!("performance startup: rocket thread starting");
         info!("Rocket thread starting.");
         if let Err(e) = ROCKET_RUNTIME.block_on(async {
-            let rocket = router::build_rocket();
+            let rocket = router::build_rocket(accounts);
             #[cfg(feature = "auto-open-browser")]
             let rocket = rocket.attach(rocket::fairing::AdHoc::on_liftoff("Open browser", |app| {
                 Box::pin(async move {

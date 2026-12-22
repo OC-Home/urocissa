@@ -5,8 +5,7 @@ use rocket::request::{FromRequest, Outcome};
 use crate::public::error::{AppError, ErrorKind};
 use crate::router::GuardError;
 
-use super::VALIDATION;
-use super::auth_utils::{try_authorize_upload_via_share, try_jwt_cookie_auth};
+use super::auth_utils::require_admin;
 
 pub struct GuardUpload;
 
@@ -15,13 +14,7 @@ impl<'r> FromRequest<'r> for GuardUpload {
     type Error = GuardError;
 
     async fn from_request(req: &'r Request<'_>) -> Outcome<Self, Self::Error> {
-        // Try to authorize upload via share first
-        if try_authorize_upload_via_share(req) {
-            return Outcome::Success(GuardUpload);
-        }
-
-        // Fall back to JWT cookie authentication
-        match try_jwt_cookie_auth(req, &VALIDATION) {
+        match require_admin(req) {
             Ok(_) => return Outcome::Success(GuardUpload),
             Err(err) => {
                 let full_err =

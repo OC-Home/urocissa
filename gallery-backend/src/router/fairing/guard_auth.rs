@@ -5,8 +5,7 @@ use rocket::request::{FromRequest, Outcome};
 
 use crate::router::{AppError, ErrorKind, GuardError};
 
-use super::VALIDATION;
-use super::auth_utils::try_jwt_cookie_auth;
+use super::auth_utils::require_admin;
 
 pub struct GuardAuth;
 
@@ -15,7 +14,7 @@ impl<'r> FromRequest<'r> for GuardAuth {
     type Error = GuardError;
 
     async fn from_request(req: &'r Request<'_>) -> Outcome<Self, Self::Error> {
-        match try_jwt_cookie_auth(req, &VALIDATION) {
+        match require_admin(req) {
             Ok(_) => Outcome::Success(GuardAuth),
             Err(err) => Outcome::Error((
                 Status::Unauthorized,

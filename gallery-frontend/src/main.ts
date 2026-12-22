@@ -2,6 +2,7 @@
 // It is referenced in index.html to bootstrap the app, configures the application with the saved theme, and mounts it to the DOM.
 
 // Importing core dependencies and main component
+import { startSessionChecks } from '@/store/session'
 import { createApp } from 'vue'
 import App from '@/components/App.vue'
 
@@ -23,6 +24,7 @@ import * as directives from 'vuetify/directives'
 import { useConstStore } from '@/store/constStore'
 import { setupMainAxiosInterceptor } from '@/axiosInterceptor'
 
+startSessionChecks()
 setupMainAxiosInterceptor()
 
 // Create Vue application instance

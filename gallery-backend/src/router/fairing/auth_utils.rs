@@ -4,7 +4,7 @@ use crate::public::db::write_behind::WRITE_BEHIND;
 use crate::public::error::{AppError, ErrorKind};
 use crate::public::structure::abstract_data::AbstractData;
 use crate::public::structure::album::{ResolvedShare, Share};
-use crate::public::structure::config::APP_CONFIG;
+
 use crate::router::claims::claims::Claims;
 use anyhow::{Error, Result, anyhow};
 use arrayvec::ArrayString;
@@ -53,30 +53,10 @@ pub fn my_decode_token<T: DeserializeOwned>(token: &str, validation: &Validation
     }
 }
 
-/// Try to authenticate via JWT cookie and check if user is admin
-pub fn try_jwt_cookie_auth(req: &Request<'_>, validation: &Validation) -> Result<Claims> {
-    // If no password is set, allow access as admin
-    if APP_CONFIG
-        .get()
-        .unwrap()
-        .read()
-        .unwrap()
-        .private
-        .password
-        .is_none()
-    {
-        return Ok(Claims::new_admin());
-    }
-
-    if let Some(jwt_cookie) = req.cookies().get("jwt") {
-        let token = jwt_cookie.value();
-        let claims = my_decode_token::<Claims>(token, validation)?;
-        if claims.is_admin() {
-            return Ok(claims);
-        }
-        return Err(anyhow!("User is not an admin"));
-    }
-    Err(anyhow!("JWT not found in cookies"))
+pub fn require_admin(req: &Request<'_>) -> Result<Claims> {
+    super::session::identity(req)
+        .map(|_| Claims::new_admin())
+        .ok_or_else(|| anyhow!("Login required"))
 }
 
 /// Extract hash from the request URL path (last segment before extension)
@@ -213,35 +193,6 @@ pub fn try_resolve_share_from_query(req: &Request<'_>) -> Result<Option<Claims>,
 
         (Some(album_id), Some(share_id)) => resolve_share_internal(album_id, share_id, req),
     }
-}
-
-/// Try to authorize upload via share headers with upload permission
-pub fn try_authorize_upload_via_share(req: &Request<'_>) -> bool {
-    // Shared links may only presign the one album represented by the share.
-    // Multi-album and tag presets require normal administrator authentication.
-    if req.query_value::<&str>("presigned_album_ids_opt").is_some()
-        || req.query_value::<&str>("presigned_tags_opt").is_some()
-    {
-        return false;
-    }
-
-    if let Some(album_id) = req.headers().get_one("x-album-id")
-        && let Some(share_id) = req.headers().get_one("x-share-id")
-        && let Ok(durable) = TREE.store.read(|table| {
-            table
-                .get(album_id)
-                .map(|value| value.map(crate::storage::store::RecordValue::into_value))
-        })
-        && let Some(AbstractData::Album(mut album)) = WRITE_BEHIND.logical_record(album_id, durable)
-        && let Some(share) = album.metadata.share_list.remove(share_id)
-        && share.show_upload
-        && validate_share_access(&share, req).is_ok()
-        && let Some(Ok(album_id_parsed)) = req.query_value::<&str>("presigned_album_id_opt")
-    {
-        return album.object.id.as_str() == album_id_parsed;
-    }
-
-    false
 }
 
 #[cfg(test)]

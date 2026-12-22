@@ -16,6 +16,7 @@ import { useMessageStore } from '@/store/messageStore'
 import { useSavedSearchStore } from '@/store/savedSearchStore'
 import { useCollectionReloadStore } from '@/store/collectionReloadStore'
 import EditBar from '@/components/NavBar/EditBar.vue'
+import AccountMenu from '@/components/Account/AccountMenu.vue'
 import ProgressBar from '@/components/NavBar/ProgressBar.vue'
 import GallerySearchControl from '@/components/Search/GallerySearchControl.vue'
 import { createGallerySearchRouteUpdate } from '@/components/Search/gallerySearchRoute'
@@ -70,6 +71,7 @@ const existingSavedSearchNames = computed(() =>
 )
 
 const title = computed(() => {
+  if (route.meta.baseName === 'account') return '账号管理'
   const page = galleryNavigation.find(item => item.name === route.meta.baseName)
   return page?.title ?? (isUploadPage.value ? '上传' : '设置')
 })
@@ -181,7 +183,7 @@ watchEffect(() => {
           @sort="handleSort"
           @save="openSaveSearchDialog"
         />
-        <AddPhotosMenu v-if="!isUploadPage" />
+        <AddPhotosMenu v-if="!isUploadPage && route.name !== 'account'" />
         <v-btn
           v-if="!smAndDown"
           class="ms-4"
@@ -189,6 +191,7 @@ watchEffect(() => {
           :aria-label="vuetifyTheme.current.value.dark ? '切换到浅色' : '切换到深色'"
           @click="constStore.toggleTheme(vuetifyTheme)"
         />
+        <AccountMenu v-if="!smAndDown || route.name === 'account'" />
       </v-toolbar>
 
       <v-divider v-if="smAndDown" class="mx-3" />

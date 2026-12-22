@@ -30,8 +30,7 @@ export class ThumbnailBlobCache {
   private pendingDiskWrite: Promise<void> = Promise.resolve()
 
   constructor(
-    private readonly storage: ThumbnailCacheStorage | undefined =
-      typeof caches === 'undefined' ? undefined : caches
+    private readonly storage?: ThumbnailCacheStorage
   ) {}
 
   async cleanupLegacy(): Promise<void> {

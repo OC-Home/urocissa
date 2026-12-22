@@ -18,6 +18,7 @@ gallery-frontend/dev-dist
 gallery-backend/target
 gallery-backend/test
 gallery-backend/db
+gallery-backend/.accounts-initialized
 gallery-backend/object
 
 docker/docker-compose.override.yml

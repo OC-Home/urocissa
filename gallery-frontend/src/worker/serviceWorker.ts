@@ -89,7 +89,7 @@ self.addEventListener('fetch', (event: unknown) => {
 
   const shouldHandle = url.pathname.includes('/imported') || url.pathname.endsWith('.mp4')
 
-  if (!shouldHandle) return
+  if (url.origin !== self.location.origin || !shouldHandle) return
 
   event.respondWith(handleMediaRequest(event.request))
 })

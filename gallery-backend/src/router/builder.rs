@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use ubyte::ByteUnit as HumanBytes;
 
 #[cfg(test)]
-fn create_dummy_config() -> AppConfig {
+pub(crate) fn create_dummy_config() -> AppConfig {
     let mut config = AppConfig::default();
     config.public.address = "127.0.0.1".to_string();
     config.public.port = 8000;
@@ -113,13 +113,16 @@ mod test_extract_limit {
 }
 
 /// Build and configure Rocket instance
-pub fn build_rocket() -> rocket::Rocket<rocket::Build> {
+pub fn build_rocket(accounts: crate::storage::accounts::Accounts) -> rocket::Rocket<rocket::Build> {
     let app_config = load_config();
-    build_rocket_with_config(app_config)
+    build_rocket_with_config(app_config, accounts)
 }
 
 /// Build Rocket instance with injected configuration
-pub fn build_rocket_with_config(app_config: AppConfig) -> rocket::Rocket<rocket::Build> {
+pub fn build_rocket_with_config(
+    app_config: AppConfig,
+    accounts: crate::storage::accounts::Accounts,
+) -> rocket::Rocket<rocket::Build> {
     let limits = Limits::default()
         .limit("form", extract_limit(&app_config, "data-form", "10GiB"))
         .limit(
@@ -136,6 +139,8 @@ pub fn build_rocket_with_config(app_config: AppConfig) -> rocket::Rocket<rocket:
 
     let base_app = rocket::custom(rocket_config)
         .manage(app_config)
+        .manage(accounts)
+        .attach(super::fairing::session::gate())
         .attach(cache_control_fairing());
 
     let app = mount_frontend(base_app);
@@ -163,7 +168,9 @@ mod test_build_rocket_with_config {
             .limits
             .insert("json".to_string(), "20MiB".to_string());
 
-        let rocket = build_rocket_with_config(config);
+        let root = tempfile::tempdir().unwrap();
+        let accounts = crate::storage::accounts::Accounts::open(root.path(), None).unwrap();
+        let rocket = build_rocket_with_config(config, accounts);
         let figment = rocket.figment();
 
         let port: u16 = figment.extract_inner("port").expect("port not found");

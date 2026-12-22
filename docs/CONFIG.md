@@ -1,6 +1,6 @@
 # Configuration Guide
 
-Urocissa uses `config.json` for application configuration. This file is located in the `gallery-backend` directory.
+Urocissa uses `config.json` for application configuration. This file is in the application data directory, which is `gallery-backend` in portable mode and `/data` in the managed Docker container.
 
 If `config.json` does not exist, it will be automatically created with default values when the application starts for the first time.
 
@@ -52,5 +52,7 @@ These settings handle sensitive security and authentication data.
 
 | Setting    | Type           | Default | Description                                                                                                                                                                                                                                                                                                                                     |
 | ---------- | -------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `password` | string \| null | `null`  | The password required to log in to the web interface. If `null`, no password is set and you will need to configure one.                                                                                                                                                                                                                         |
-| `authKey`  | string \| null | `null`  | The secret key used for signing authentication tokens (JWT). <br> - If `null`, a random key is generated on every startup, which invalidates existing login sessions upon restart.<br> - Set this to a random string to persist sessions across server restarts.<br> **If you are unsure what this does, keeping it as `null` is recommended.** |
+| `password` | string or null | `null` | Legacy migration input only. The first launch converts an existing password to the administrator account `admin` and clears the field. |
+| `authKey` | string or null | `null` | Signing key for resource tokens. Administrator sessions are separate and survive restarts. |
+
+Account records and sessions live in `db/auth.redb`. Back up the complete data directory, including `.accounts-initialized`, with the service stopped. A fresh installation stays locked until you [create an administrator](account-management/README.md).
