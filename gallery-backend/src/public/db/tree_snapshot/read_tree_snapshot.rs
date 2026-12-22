@@ -165,7 +165,7 @@ impl MyCow {
         }
     }
 
-    pub fn get_width_height(&self, index: usize) -> Result<(u32, u32)> {
+    pub fn get_layout_data(&self, index: usize) -> Result<(u32, u32, i64)> {
         let slot_ref = SlotRef::from_raw(self.get_slot_ref(index)?);
         let state = TREE
             .state
@@ -174,7 +174,7 @@ impl MyCow {
         let record = state
             .get(slot_ref)
             .context(format!("stale tree snapshot generation at index {index}"))?;
-        Ok((record.width, record.height))
+        Ok((record.width, record.height, record.timestamp))
     }
 
     pub fn get_hash(&self, index: usize) -> Result<ArrayString<64>> {

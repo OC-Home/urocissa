@@ -1,4 +1,5 @@
 import { IsolationId } from '@type/types'
+import type { useTheme } from 'vuetify'
 import { defineStore } from 'pinia'
 import {
   storeSubRowHeightScale,
@@ -17,7 +18,6 @@ import {
   getViewBarOverlay
 } from '@/db/settingsDb'
 
-
 export const useConstStore = (isolationId: IsolationId) =>
   defineStore('constStore' + isolationId, {
     state: (): {
@@ -25,7 +25,7 @@ export const useConstStore = (isolationId: IsolationId) =>
       showInfo: boolean
       concurrencyNumber: number
       limitRatio: boolean
-      theme: 'dark' | 'light'
+      theme: 'dark' | 'light' | 'system'
       showFilenameChip: boolean
       viewBarOverlay: boolean
     } => ({
@@ -34,22 +34,16 @@ export const useConstStore = (isolationId: IsolationId) =>
       concurrencyNumber: Math.max(Math.floor(navigator.hardwareConcurrency / 2), 1),
       // default: false
       limitRatio: false,
-      // default theme: dark
-      theme: 'dark',
+      theme: 'system',
       showFilenameChip: false,
       viewBarOverlay: true
     }),
 
     actions: {
-      async toggleTheme(vuetifyTheme?: { global: { name: { value: string } } }): Promise<void> {
-        const newTheme = this.theme === 'light' ? 'dark' : 'light'
-        this.theme = newTheme
-        await storeTheme(newTheme)
-
-        // Update Vuetify theme if provided
-        if (vuetifyTheme) {
-          vuetifyTheme.global.name.value = newTheme
-        }
+      async toggleTheme(theme: ReturnType<typeof useTheme>) {
+        const next = theme.current.value.dark ? 'light' : 'dark'
+        await theme.change(next)
+        await this.updateTheme(next)
       },
 
       async updateSubRowHeightScale(value: number): Promise<void> {
@@ -100,14 +94,14 @@ export const useConstStore = (isolationId: IsolationId) =>
           this.limitRatio = stored
         }
       },
-      async updateTheme(value: 'dark' | 'light'): Promise<void> {
+      async updateTheme(value: 'dark' | 'light' | 'system'): Promise<void> {
         this.theme = value
         await storeTheme(value)
       },
 
       async loadTheme(): Promise<void> {
         const stored = await getTheme()
-        if (stored === 'dark' || stored === 'light') {
+        if (stored !== null) {
           this.theme = stored
         }
       },

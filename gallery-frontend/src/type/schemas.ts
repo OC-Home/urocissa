@@ -9,12 +9,15 @@ export const AliasSchema = z.object({
 })
 
 export const displayElementSchema = z.object({
+  timestamp: z.number().optional(),
   displayWidth: z.number(),
   displayHeight: z.number(),
   displayTopPixelAccumulated: z.number().optional().default(0)
 })
 
 export const rowSchema = z.object({
+  previousTimestamp: z.number().optional(),
+  headings: z.array(z.object({ top: z.number(), label: z.string() })).optional(),
   start: z.number(),
   end: z.number(),
   rowHeight: z.number().optional().default(fixedBigRowHeight),

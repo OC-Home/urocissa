@@ -55,7 +55,7 @@ function toggleSort(): void {
   <v-dialog v-model="isOpen" fullscreen transition="dialog-bottom-transition">
     <v-card class="d-flex flex-column">
       <v-toolbar class="bg-surface py-2" density="comfortable">
-        <v-btn icon="mdi-arrow-left" aria-label="Close search" @click="isOpen = false" />
+        <v-btn icon="mdi-arrow-left" aria-label="关闭搜索" @click="isOpen = false" />
 
         <v-text-field
           v-model="searchQuery"
@@ -66,8 +66,10 @@ function toggleSort(): void {
           persistent-clear
           variant="solo"
           flat
-          rounded
-          label="Search"
+          rounded="lg"
+          density="comfortable"
+          aria-label="搜索"
+          placeholder="搜索"
           prepend-inner-icon="mdi-magnify"
           single-line
           hide-details
@@ -83,7 +85,7 @@ function toggleSort(): void {
               variant="text"
               size="small"
               tabindex="0"
-              aria-label="Clear search"
+              aria-label="清空搜索"
             />
           </template>
         </v-text-field>
@@ -93,7 +95,7 @@ function toggleSort(): void {
           icon="mdi-bookmark-plus-outline"
           variant="text"
           size="small"
-          aria-label="Save search"
+          aria-label="保存搜索"
           :disabled="!props.canSave || (searchQuery?.trim() ?? '') === ''"
           @click="emit('save')"
         />
@@ -101,7 +103,7 @@ function toggleSort(): void {
           icon="mdi-tune"
           variant="text"
           size="small"
-          aria-label="Advanced search"
+          aria-label="高级搜索"
           @click="emit('openAdvancedSearch')"
         />
         <v-btn

@@ -12,7 +12,7 @@ import { useWorkerStore } from '@/store/workerStore'
 import { useHandleClick } from '@/script/hook/useHandleClick'
 import { useRowMediaRequests } from '@/script/hook/useRowMediaRequests'
 import { useRowScrollActivity } from '@/script/hook/useScrollActivity'
-import { paddingPixel } from '@/type/constants'
+import { dayHeadingHeight, paddingPixel } from '@/type/constants'
 import { formatDuration } from '@utils/dater'
 import { getArrayValue } from '@utils/getter'
 import {
@@ -30,6 +30,7 @@ import ProcessingChip from './FunctionalComponent/ProcessingChip'
 interface RenderTile {
   key: string
   index: number
+  favorite: boolean
   pending: boolean
   durationLabel: string | null
   filenameLabel: string | null
@@ -129,7 +130,7 @@ const tiles = computed<RenderTile[]>(() => {
       disableImg || typeof abstractData?.thumbhashUrl !== 'string'
         ? null
         : abstractData.thumbhashUrl
-    let tileClass = 'gallery-tile position-relative ma-1 bg-placeholder'
+    let tileClass = 'gallery-tile position-absolute rounded overflow-hidden bg-surface-light'
     if (mobile) tileClass += ' gallery-tile--mobile'
     if (selected) tileClass += ' gallery-tile--selected'
     if (highlighted) tileClass += ' locate-highlight'
@@ -142,13 +143,14 @@ const tiles = computed<RenderTile[]>(() => {
     const tile = {
       key: `${props.row.start}-${subIndex}-${timestamp}`,
       index,
+      favorite: abstractData?.isFavorite === true && route.meta.baseName !== 'share',
       pending: isMedia && abstractData.pending,
       durationLabel: duration === undefined ? null : formatDuration(duration),
       filenameLabel: showFilenameChip ? filenameLabel : null,
       albumLabel: abstractData?.type === 'album' ? (abstractData.title ?? 'Untitled') : null,
       chipMaxWidth: `${(displayElement.displayWidth - 16) * 0.75}px`,
       tileClass,
-      tileStyle,
+      tileStyle: tileStyle + `left:${currentLeftPixel}px;top:${currentTopPixel + paddingPixel}px;`,
       thumbnailClass,
       leftPixel: currentLeftPixel,
       topPixel: displayElement.displayTopPixelAccumulated + paddingPixel
@@ -393,9 +395,20 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="buffer-row-block position-relative w-100 d-flex flex-wrap no-select"
+    class="buffer-row-block position-relative w-100 h-100 no-select"
     v-on="rowInteractionListeners"
   >
+    <v-sheet
+      v-for="heading in row.headings"
+      :key="heading.top"
+      tag="h2"
+      color="transparent"
+      :height="dayHeadingHeight"
+      :style="{ top: heading.top + 'px' }"
+      class="position-absolute d-flex align-center ma-0 pl-1 text-title-medium text-md-title-large font-weight-bold"
+    >
+      {{ heading.label }}
+    </v-sheet>
     <DesktopHoverIcon
       v-if="!mobile && hoveredTile !== null"
       class="icon-hover"
@@ -411,6 +424,7 @@ onBeforeUnmount(() => {
         tile.tileClass,
         tile.tileStyle,
         tile.thumbnailClass,
+        tile.favorite,
         tile.pending,
         tile.durationLabel,
         tile.filenameLabel,
@@ -425,6 +439,14 @@ onBeforeUnmount(() => {
       :class="tile.tileClass"
       :style="tile.tileStyle"
     >
+      <v-icon
+        v-if="tile.favorite"
+        icon="mdi-heart"
+        size="18"
+        aria-label="已收藏"
+        role="img"
+        class="favorite-mark position-absolute top-0 right-0 ma-2"
+      />
       <ProcessingChip v-if="tile.pending" />
       <DurationChip v-if="tile.durationLabel !== null" :label="tile.durationLabel" />
       <FilenameChip
@@ -458,6 +480,12 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.favorite-mark {
+  z-index: 4;
+  color: rgb(var(--v-theme-on-dark));
+  filter: drop-shadow(0 1px 3px rgb(var(--v-shadow-color) / 65%));
+}
+
 .gallery-tile::before,
 .gallery-tile::after {
   content: '';
@@ -470,7 +498,7 @@ onBeforeUnmount(() => {
   display: none;
   z-index: 3;
   height: 40px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.5) 0%, rgba(255, 255, 255, 0) 100%);
+  background: linear-gradient(rgb(var(--v-shadow-color) / 50%), transparent);
 }
 
 .gallery-tile:not(.gallery-tile--mobile):hover::before {
@@ -493,7 +521,7 @@ onBeforeUnmount(() => {
 }
 
 .thumbnail-image--album {
-  border: 8px solid white;
+  border: 3px solid rgb(var(--v-theme-surface));
 }
 
 .gallery-tile {
@@ -503,13 +531,13 @@ onBeforeUnmount(() => {
 }
 
 .icon-hover {
-  color: #fafafa;
+  color: rgb(var(--v-theme-on-dark));
   transition: color 0.3s;
   cursor: pointer;
 }
 
 .icon-hover:hover {
-  color: white;
+  color: rgb(var(--v-theme-on-dark));
 }
 
 .locate-highlight::after {
@@ -518,7 +546,7 @@ onBeforeUnmount(() => {
 
 @keyframes locate-pulse {
   0% {
-    box-shadow: inset 0 0 0 4px rgba(255, 193, 7, 0.9);
+    box-shadow: inset 0 0 0 4px rgb(var(--v-theme-warning));
   }
   100% {
     box-shadow: inset 0 0 0 4px transparent;

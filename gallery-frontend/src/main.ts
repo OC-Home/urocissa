@@ -1,5 +1,5 @@
 // This file initializes the Vue 3 application, sets up the router, state management (Pinia), and Vuetify UI framework.
-// It is referenced in index.html to bootstrap the app, configures the application with a dark theme, and mounts it to the DOM.
+// It is referenced in index.html to bootstrap the app, configures the application with the saved theme, and mounts it to the DOM.
 
 // Importing core dependencies and main component
 import { createApp } from 'vue'
@@ -15,6 +15,7 @@ import '@mdi/font/css/materialdesignicons.css'
 
 // Importing Vuetify UI framework and configuration
 import { createVuetify } from 'vuetify'
+import colors from 'vuetify/util/colors'
 
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -44,8 +45,22 @@ const vuetify = createVuetify({
     }
   },
   theme: {
-    // 'light' | 'dark' | 'system'
-    defaultTheme: constStore.theme === 'light' ? 'light' : 'dark'
+    defaultTheme: constStore.theme,
+    themes: {
+      light: {
+        colors: {
+          primary: colors.blue.accent4,
+          'surface-light': colors.blueGrey.lighten5,
+          'on-surface': colors.blueGrey.darken4
+        }
+      },
+      dark: {
+        colors: {
+          primary: colors.blue.lighten2,
+          'surface-light': colors.blueGrey.darken4
+        }
+      }
+    }
   }
 })
 

@@ -83,17 +83,18 @@ pub async fn get_data(
     .or_raise(|| (ErrorKind::Internal, "Failed to join blocking task"))?
 }
 
-#[get("/get/get-rows?<index>&<timestamp>")]
+#[get("/get/get-rows?<index>&<timestamp>&<timeline>")]
 pub async fn get_rows(
     auth: GuardResult<GuardTimestamp>,
     index: usize,
     timestamp: i64,
+    timeline: Option<bool>,
 ) -> AppResult<Json<Row>> {
-    let _ = auth?;
+    let (_, show_metadata) = resolve_show_download_and_metadata(auth?.claims.resolved_share_opt);
     tokio::task::spawn_blocking(move || {
         let start_time = Instant::now();
         let filtered_rows = TREE_SNAPSHOT
-            .read_row(index, timestamp)
+            .read_row(index, timestamp, timeline.unwrap_or(false) && show_metadata)
             .or_raise(|| (ErrorKind::Database, "Failed to read row from snapshot"))?;
         crate::perf_timing!(
             "get_data.read_rows",
@@ -128,7 +129,7 @@ mod tests {
 
     #[tokio::test]
     async fn rows_reject_guard_errors_before_reading_a_snapshot() {
-        let error = get_rows(Err(rejected_guard()), 0, 0).await.unwrap_err();
+        let error = get_rows(Err(rejected_guard()), 0, 0, None).await.unwrap_err();
 
         assert_eq!(error.kind, ErrorKind::Auth);
         assert_eq!(error.message, "timestamp token rejected");

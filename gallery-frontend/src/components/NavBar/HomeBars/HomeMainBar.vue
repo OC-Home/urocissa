@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { computed, inject, shallowRef, watchEffect, type Ref } from 'vue'
+import { computed, shallowRef, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDisplay, useTheme } from 'vuetify'
 import { useCollectionStore } from '@/store/collectionStore'
 import { useFilterStore } from '@/store/filterStore'
-import { useAlbumStore } from '@/store/albumStore'
+import { useConfigStore } from '@/store/configStore'
+import { usePrefetchStore } from '@/store/prefetchStore'
+import { useModalStore } from '@/store/modalStore'
+import { useInitializedStore } from '@/store/initializedStore'
+import GalleryBrand from '@/components/Page/PageLayout/GalleryBrand.vue'
+import { galleryNavigation } from '@/components/Page/PageLayout/navigation'
 import { useConstStore } from '@/store/constStore'
-import { useUploadStore } from '@/store/uploadStore'
+import AddPhotosMenu from './AddPhotosMenu.vue'
 import { useMessageStore } from '@/store/messageStore'
 import { useSavedSearchStore } from '@/store/savedSearchStore'
 import { useCollectionReloadStore } from '@/store/collectionReloadStore'
 import EditBar from '@/components/NavBar/EditBar.vue'
-import HomeBarTemplate from '@/components/NavBar/HomeBars/HomeBarTemplate.vue'
+import ProgressBar from '@/components/NavBar/ProgressBar.vue'
 import GallerySearchControl from '@/components/Search/GallerySearchControl.vue'
 import { createGallerySearchRouteUpdate } from '@/components/Search/gallerySearchRoute'
 import SavedSearchNameDialog from '@/components/SavedSearch/SavedSearchNameDialog.vue'
@@ -27,12 +32,14 @@ import {
   type GallerySearchSubmission
 } from '@/script/utils/gallerySort'
 
-const showDrawer = inject<Ref<boolean>>('showDrawer')
-const albumStore = useAlbumStore('mainId')
+const prefetchStore = usePrefetchStore('mainId')
+const modalStore = useModalStore('mainId')
+const configStore = useConfigStore('mainId')
+const initializedStore = useInitializedStore('mainId')
+const searchControl = shallowRef<InstanceType<typeof GallerySearchControl>>()
 const filterStore = useFilterStore('mainId')
 const constStore = useConstStore('mainId')
 const collectionStore = useCollectionStore('mainId')
-const uploadStore = useUploadStore('mainId')
 const messageStore = useMessageStore('mainId')
 const savedSearchStore = useSavedSearchStore()
 const collectionReloadStore = useCollectionReloadStore('mainId')
@@ -48,21 +55,7 @@ const pendingSavedSearch = shallowRef<{
   sortOrder: GallerySortOrder
 } | null>(null)
 const loading = shallowRef(false)
-const isLevelOne = computed(() => route.meta.level === 1)
 const isUploadPage = computed(() => route.name === 'upload')
-const showUploadProgress = computed(
-  () => uploadStore.currentRunTotalCount > 0 && uploadStore.hasActiveWork
-)
-const showCompletedUploadError = computed(
-  () => uploadStore.currentRunIsComplete && uploadStore.currentRunErrorCount > 0
-)
-const uploadProgress = computed(() => {
-  const percent = uploadStore.currentRunProgressPercent
-  return uploadStore.hasActiveWork && percent >= 100 ? 99 : percent
-})
-const uploadProgressColor = computed(() =>
-  uploadStore.currentRunErrorCount > 0 ? 'error' : 'primary'
-)
 const savedSearchContext = computed(() => getSavedSearchContext(route))
 const currentSortOrder = computed(() => parseGallerySortOrder(route.query.sort))
 const canSaveCurrentSearch = computed(() =>
@@ -77,19 +70,16 @@ const existingSavedSearchNames = computed(() =>
   savedSearchStore.searches.map((search) => search.name)
 )
 
-const themeIsLight = computed<boolean>({
-  get: () => constStore.theme === 'light',
-  set: () => {
-    constStore.toggleTheme(vuetifyTheme).catch((error: unknown) => {
-      console.error('Failed to update theme (via InfoBar):', error)
-    })
-  }
+const title = computed(() => {
+  const page = galleryNavigation.find(item => item.name === route.meta.baseName)
+  return page?.title ?? (isUploadPage.value ? '上传' : '服务器配置')
 })
-
-function toggleDrawer(): void {
-  if (showDrawer === undefined) return
-  showDrawer.value = !showDrawer.value
-}
+const sorts = [
+  { value: 'descending', title: '时间从新到旧', icon: 'mdi-sort-descending' },
+  { value: 'ascending', title: '时间从旧到新', icon: 'mdi-sort-ascending' },
+  { value: 'random', title: '随机排列', icon: 'mdi-shuffle' }
+] as const
+const currentSort = computed(() => sorts.find(item => item.value === currentSortOrder.value) ?? sorts[0])
 
 async function applySearchState({
   query: rawQuery,
@@ -134,10 +124,6 @@ async function handleSort(sortOrder: GallerySortOrder): Promise<void> {
   })
 }
 
-function navigateToUpload(): void {
-  void router.push({ name: 'upload' })
-}
-
 function openSaveSearchDialog(query: string): void {
   const context = savedSearchContext.value
   const normalizedQuery = query.trim()
@@ -175,123 +161,85 @@ watchEffect(() => {
 </script>
 
 <template>
-  <HomeBarTemplate isolation-id="mainId">
-    <template #content>
-      <v-toolbar
-        v-if="!collectionStore.editModeOn"
-        class="position-relative bg-surface"
-      >
-        <v-btn
-          v-if="isLevelOne"
-          icon="mdi-menu"
-          aria-label="Open navigation drawer"
-          @click="toggleDrawer"
-        />
-        <v-btn
-          v-else
-          icon="mdi mdi-arrow-left"
-          :to="albumStore.leaveAlbumPath ? albumStore.leaveAlbumPath : '/'"
-        />
-
-        <v-card
-          v-if="route.meta.level === 3 && typeof route.params.hash === 'string'"
-          elevation="0"
-          class="w-50"
-        >
-          <v-card-title class="text-truncate">
-            {{ albumStore.albums.get(route.params.hash) }}
-          </v-card-title>
-        </v-card>
-
+  <v-sheet class="flex-shrink-0">
+    <EditBar v-if="collectionStore.editModeOn" />
+    <template v-else>
+      <v-toolbar color="surface" :height="smAndDown ? 54 : 76" class="px-3 px-md-6">
+        <GalleryBrand v-if="smAndDown" />
+        <v-sheet v-else-if="!savedSearchContext" tag="h1" class="ma-0 text-headline-small font-weight-bold">{{ title }}</v-sheet>
+        <v-spacer v-if="smAndDown || !savedSearchContext" />
         <GallerySearchControl
-          v-if="!isUploadPage"
+          v-if="savedSearchContext"
+          ref="searchControl"
           v-model="searchQuery"
           :sort-order="currentSortOrder"
-          :half-width="route.meta.level === 3"
           :can-save="canSaveCurrentSearch"
-          :desktop-end-gap="isLevelOne ? 0 : 10"
-          :desktop-layout="isLevelOne ? 'center-quarter' : 'flow'"
+          :desktop-end-gap="0"
+          narrow-activator="icon"
+          separate-sort
           @search="handleSearch"
           @advanced-search="handleAdvancedSearch"
           @sort="handleSort"
           @save="openSaveSearchDialog"
         />
-        <v-spacer v-if="isUploadPage || (isLevelOne && !smAndDown)" />
-
+        <AddPhotosMenu v-if="!isUploadPage" />
         <v-btn
-          v-if="isLevelOne"
-          class="d-none d-md-flex"
-          :icon="themeIsLight ? 'mdi-weather-sunny' : 'mdi-weather-night'"
-          :aria-label="themeIsLight ? 'Switch to dark theme' : 'Switch to light theme'"
-          @click="themeIsLight = !themeIsLight"
+          v-if="!smAndDown"
+          :icon="vuetifyTheme.current.value.dark ? 'mdi-weather-sunny' : 'mdi-weather-night'"
+          :aria-label="vuetifyTheme.current.value.dark ? '切换到浅色' : '切换到深色'"
+          @click="constStore.toggleTheme(vuetifyTheme)"
         />
-        <BtnCreateAlbum v-if="isLevelOne" v-model="loading" />
-        <div v-if="isLevelOne" class="upload-btn-container">
-          <v-btn
-            icon
-            class="upload-btn"
-            :color="isUploadPage ? 'primary' : undefined"
-            aria-label="Open upload page"
-            data-testid="navbar-upload-btn"
-            @click="navigateToUpload"
-          >
-            <v-icon icon="mdi-upload" />
-
-            <v-progress-circular
-              v-if="showUploadProgress"
-              :model-value="uploadProgress"
-              :color="uploadProgressColor"
-              size="40"
-              width="3"
-              class="upload-progress-overlay"
-              aria-hidden="true"
-            />
-
-            <v-progress-circular
-              v-else-if="showCompletedUploadError"
-              :model-value="100"
-              color="error"
-              size="40"
-              width="3"
-              class="upload-progress-overlay"
-              aria-hidden="true"
-            />
-          </v-btn>
-        </div>
       </v-toolbar>
 
-      <EditBar v-else />
+      <v-divider v-if="smAndDown" class="mx-3" />
+      <v-toolbar v-if="savedSearchContext || smAndDown" color="surface" :height="smAndDown ? 48 : 64" class="px-3 px-md-6">
+        <v-sheet tag="h1" class="ma-0 font-weight-bold text-headline-small text-md-headline-large text-no-wrap">{{ title }}</v-sheet>
+        <v-sheet v-if="savedSearchContext && initializedStore.initialized" class="ms-3 text-medium-emphasis text-body-medium text-md-body-large text-no-wrap">
+          {{ prefetchStore.dataLength.toLocaleString() }} 项
+        </v-sheet>
+        <v-spacer />
+        <template v-if="savedSearchContext">
+          <v-btn v-if="smAndDown" icon="mdi-tune" aria-label="高级搜索" @click="searchControl?.openAdvancedSearch()" />
+          <v-menu>
+            <template #activator="{ props }">
+              <v-btn v-if="smAndDown" v-bind="props" :icon="currentSort.icon" aria-label="排序" />
+              <v-btn v-else v-bind="props" append-icon="mdi-chevron-down" rounded="lg">
+                {{ currentSort.value === 'descending' && savedSearchContext !== 'albums' ? '按拍摄时间' : currentSort.title }}
+              </v-btn>
+            </template>
+            <v-list rounded="lg" slim>
+              <v-list-item
+                v-for="sort in sorts" :key="sort.value" :title="sort.title"
+                :active="currentSortOrder === sort.value" color="primary" :prepend-icon="sort.icon" @click="handleSort(sort.value)" />
+            </v-list>
+          </v-menu>
+          <v-divider v-if="!smAndDown" vertical inset class="mx-2" />
+          <v-btn v-if="!smAndDown" icon="mdi-view-grid-outline" aria-label="显示设置" @click="modalStore.showSettingModal = true" />
+          <BtnCreateAlbum v-if="!smAndDown && savedSearchContext === 'albums' && !configStore.config?.readOnlyMode" v-model="loading" />
+          <v-menu>
+            <template #activator="{ props }">
+              <v-btn v-bind="props" icon="mdi-dots-horizontal" aria-label="更多操作" />
+            </template>
+            <v-list rounded="lg" slim>
+              <v-list-item
+                prepend-icon="mdi-check-circle-outline" title="选择项目"
+                :disabled="!initializedStore.initialized || !prefetchStore.dataLength" @click="collectionStore.editModeOn = true" />
+              <v-list-item prepend-icon="mdi-cog-outline" title="显示设置" @click="modalStore.showSettingModal = true" />
+            </v-list>
+          </v-menu>
+        </template>
+      </v-toolbar>
     </template>
-  </HomeBarTemplate>
+    <ProgressBar isolation-id="mainId" />
+  </v-sheet>
 
   <SavedSearchNameDialog
     v-if="pendingSavedSearch !== null"
     v-model="showSaveSearchDialog"
-    title="Save Search"
+    title="保存搜索"
     :initial-name="suggestedSavedSearchName"
     :existing-names="existingSavedSearchNames"
     :loading="savedSearchStore.mutating"
     @submit="saveSearch"
   />
 </template>
-
-<style scoped>
-.upload-btn-container {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.upload-btn {
-  position: relative;
-}
-
-.upload-progress-overlay {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-</style>

@@ -1,70 +1,119 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, type Ref } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useDisplay } from 'vuetify'
 import SavedSearchSection from '@/components/SavedSearch/SavedSearchSection.vue'
 import { useInitializedStore } from '@/store/initializedStore'
 import { useModalStore } from '@/store/modalStore'
 import { useSavedSearchStore } from '@/store/savedSearchStore'
+import { useCollectionStore } from '@/store/collectionStore'
+import GalleryBrand from './GalleryBrand.vue'
+import { galleryNavigation } from './navigation'
 
-const showDrawer = inject<Ref<boolean>>('showDrawer')
+const { smAndDown } = useDisplay()
+const moreOpen = ref(false)
 const route = useRoute()
 const modalStore = useModalStore('mainId')
 const initializedStore = useInitializedStore('mainId')
+const collectionStore = useCollectionStore('mainId')
 const savedSearchStore = useSavedSearchStore()
-const hasSavedSearches = computed(() => savedSearchStore.searches.length > 0)
+const tabs = galleryNavigation.slice(0, 4)
 
+const activeTab = computed(() => {
+  const current = tabs.find(tab => tab.name === route.meta.baseName)
+  return moreOpen.value ? 'more' : current?.name ?? 'more'
+})
+
+watch(smAndDown, () => {
+  moreOpen.value = false
+})
 onMounted(() => {
   void savedSearchStore.loadOnce()
 })
+
+function openSettings() {
+  moreOpen.value = false
+  modalStore.showSettingModal = true
+}
 </script>
 
 <template>
-  <v-navigation-drawer v-model="showDrawer" temporary touchless width="220" class="no-select">
-    <v-list :key="route.fullPath" nav :disabled="!initializedStore.initialized">
-      <v-list-item slim to="/home" prepend-icon="mdi-home" title="Home"></v-list-item>
-      <v-divider></v-divider>
-      <v-list-item slim to="/favorite" prepend-icon="mdi-star" title="Favorite"></v-list-item>
-      <v-list-item
-        slim
-        to="/archived"
-        prepend-icon="mdi-archive-arrow-down"
-        title="Archived"
-      ></v-list-item>
-      <v-list-item slim to="/trashed" prepend-icon="mdi-trash-can" title="Trashed"></v-list-item>
-      <v-list-item slim to="/all" prepend-icon="mdi-expand-all" title="All"></v-list-item>
-      <v-divider></v-divider>
-      <v-list-item slim to="/albums" prepend-icon="mdi-image-album" title="Albums"></v-list-item>
-      <v-list-item
-        slim
-        to="/videos"
-        prepend-icon="mdi-play-circle-outline"
-        title="Videos"
-      ></v-list-item>
-      <v-divider></v-divider>
-      <v-list-item slim to="/tags" prepend-icon="mdi-tag-multiple" title="Tags"></v-list-item>
-      <v-list-item slim to="/links" prepend-icon="mdi-link" title="Links"></v-list-item>
+  <v-navigation-drawer
+    :key="String(smAndDown)"
+    :model-value="!smAndDown || moreOpen"
+    :permanent="!smAndDown"
+    :temporary="smAndDown"
+    :mobile="smAndDown"
+    touchless
+    width="224"
+    class="no-select gallery-drawer"
+    @update:model-value="moreOpen = smAndDown && $event"
+  >
+    <template #prepend>
+      <v-toolbar color="transparent" height="72" class="px-4">
+        <GalleryBrand />
+      </v-toolbar>
+    </template>
+    <v-list nav slim bg-color="transparent" active-color="primary" class="px-3">
+      <template v-for="item in galleryNavigation" :key="item.name">
+        <v-divider v-if="item.name === 'links'" class="my-3" />
+        <v-list-item
+          :to="{ name: item.name }"
+          :prepend-icon="item.icon"
+          class="px-3"
+          rounded="lg"
+          :disabled="!initializedStore.initialized"
+          @click="moreOpen = false"
+        >
+          <template #title>
+            <v-list-item-title class="text-body-large">{{ item.title }}</v-list-item-title>
+          </template>
+        </v-list-item>
+      </template>
     </v-list>
-
-    <v-divider />
     <SavedSearchSection
-      v-if="hasSavedSearches"
+      v-if="savedSearchStore.searches.length"
       :disabled="!initializedStore.initialized"
     />
-    <v-divider v-if="hasSavedSearches" />
-
-    <v-list nav :disabled="!initializedStore.initialized">
-      <v-list-item
-        slim
-        prepend-icon="mdi-cog-outline"
-        title="Settings"
-        @click="modalStore.showSettingModal = true"
-      ></v-list-item>
-    </v-list>
-
     <template #append>
-      <v-list nav :key="route.fullPath" :disabled="!initializedStore.initialized">
-        <v-list-item slim to="/config" prepend-icon="mdi-tune" title="Config"></v-list-item>
+      <v-list nav slim bg-color="transparent" class="pa-3">
+        <v-list-item to="/config" prepend-icon="mdi-server-outline" title="服务器配置" rounded="lg" />
+        <v-list-item prepend-icon="mdi-cog-outline" title="设置" rounded="lg" @click="openSettings" />
       </v-list>
     </template>
   </v-navigation-drawer>
+
+  <v-bottom-navigation
+    v-if="smAndDown && !collectionStore.editModeOn"
+    :model-value="activeTab"
+    color="primary"
+    grow
+    height="64"
+    elevation="0"
+    class="border-t"
+    tag="nav"
+    aria-label="图库导航"
+  >
+    <v-btn
+      v-for="item in tabs"
+      :key="item.name"
+      :value="item.name"
+      :to="{ name: item.name }"
+      class="text-label-medium"
+      min-width="0"
+    >
+      <v-icon :icon="item.icon" size="23" />
+      {{ item.title }}
+    </v-btn>
+    <v-btn value="more" class="text-label-medium" min-width="0" @click="moreOpen = true">
+      <v-icon icon="mdi-dots-horizontal" size="23" />
+      更多
+    </v-btn>
+  </v-bottom-navigation>
 </template>
+
+<style scoped>
+.gallery-drawer {
+  background: color-mix(in srgb, rgb(var(--v-theme-primary)) 4%, rgb(var(--v-theme-surface)));
+}
+</style>

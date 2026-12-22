@@ -12,7 +12,7 @@ const DurationChip: FunctionalComponent<DurationChipProps> = (props) => {
       id: 'duration-chip',
       density: 'comfortable',
       size: 'small',
-      color: 'black',
+      color: 'on-surface',
       variant: 'flat',
       prependIcon: 'mdi-play-circle-outline',
       class: 'position-absolute ma-2',

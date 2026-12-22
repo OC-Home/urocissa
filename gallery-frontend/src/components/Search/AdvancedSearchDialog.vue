@@ -51,17 +51,17 @@ function submitSearch(): void {
 <template>
   <v-dialog v-model="isOpen" :fullscreen="smAndDown" max-width="600">
     <v-card class="d-flex flex-column">
-      <v-card-title class="d-flex align-center">
+      <v-toolbar color="transparent" class="px-4 flex-shrink-0">
         <v-icon class="mr-2">mdi-tune</v-icon>
-        <span class="text-h6">Search Options</span>
+        <v-toolbar-title>高级搜索</v-toolbar-title>
         <v-spacer />
-        <v-btn icon="mdi-close" variant="text" aria-label="Close" @click="isOpen = false" />
-      </v-card-title>
+        <v-btn icon="mdi-close" variant="text" aria-label="关闭" @click="isOpen = false" />
+      </v-toolbar>
 
       <v-card-text class="flex-grow-1 overflow-y-auto">
         <v-text-field
           v-model="criteria.keyword"
-          label="Keyword"
+          label="关键词"
           variant="outlined"
           density="comfortable"
           clearable
@@ -72,7 +72,7 @@ function submitSearch(): void {
 
         <v-text-field
           v-model="criteria.filename"
-          label="Filename"
+          label="文件名"
           variant="outlined"
           density="comfortable"
           clearable
@@ -85,9 +85,9 @@ function submitSearch(): void {
           v-model="criteria.tag"
           :items="tagItems"
           :hide-no-data="false"
-          label="Tag"
+          label="标签"
           menu-icon="mdi-menu-down"
-          no-data-text="No tags available"
+          no-data-text="暂无标签"
           variant="outlined"
           density="comfortable"
           clearable
@@ -98,7 +98,7 @@ function submitSearch(): void {
 
         <v-text-field
           v-model="criteria.extension"
-          label="File Extension"
+          label="文件扩展名"
           placeholder="e.g. jpg, png, mp4"
           variant="outlined"
           density="comfortable"
@@ -108,16 +108,16 @@ function submitSearch(): void {
           class="mb-4"
         />
 
-        <v-label text="Camera" class="text-subtitle-2 mb-2" />
-        <v-row density="comfortable" class="mb-4" aria-label="Camera">
+        <v-label text="相机" class="text-title-small mb-2" />
+        <v-row density="comfortable" class="mb-4" aria-label="相机">
           <v-col cols="6">
             <v-combobox
               v-model="criteria.cameraMake"
               :items="makeItems"
               :hide-no-data="false"
-              label="Make"
+              label="品牌"
               menu-icon="mdi-menu-down"
-              no-data-text="No camera makes available"
+              no-data-text="暂无相机品牌"
               variant="outlined"
               density="comfortable"
               clearable
@@ -130,9 +130,9 @@ function submitSearch(): void {
               v-model="criteria.cameraModel"
               :items="modelItems"
               :hide-no-data="false"
-              label="Model"
+              label="型号"
               menu-icon="mdi-menu-down"
-              no-data-text="No camera models available"
+              no-data-text="暂无相机型号"
               variant="outlined"
               density="comfortable"
               clearable
@@ -144,8 +144,8 @@ function submitSearch(): void {
 
         <v-label
           for="advanced-media-type-toggle"
-          text="Media Type"
-          class="text-subtitle-2 mb-2"
+          text="媒体类型"
+          class="text-title-small mb-2"
         />
         <v-btn-toggle
           id="advanced-media-type-toggle"
@@ -155,20 +155,20 @@ function submitSearch(): void {
           border
           divided
           class="d-flex"
-          aria-label="Media type"
+          aria-label="媒体类型"
         >
-          <v-btn value="all" class="flex-1-1-0">All</v-btn>
-          <v-btn value="image" class="flex-1-1-0">Image</v-btn>
-          <v-btn value="video" class="flex-1-1-0">Video</v-btn>
-          <v-btn v-if="props.includeAlbumMediaType" value="album" class="flex-1-1-0">
-            Album
+          <v-btn value="all" class="flex-1-1-0 px-1" min-width="0">全部</v-btn>
+          <v-btn value="image" class="flex-1-1-0 px-1" min-width="0">照片</v-btn>
+          <v-btn value="video" class="flex-1-1-0 px-1" min-width="0">视频</v-btn>
+          <v-btn v-if="props.includeAlbumMediaType" value="album" class="flex-1-1-0 px-1" min-width="0">
+            相册
           </v-btn>
         </v-btn-toggle>
 
         <v-label
           for="advanced-sort-order-toggle"
-          text="Sort Order"
-          class="text-subtitle-2 mt-4 mb-2"
+          text="排序方式"
+          class="text-title-small mt-4 mb-2"
         />
         <v-btn-toggle
           id="advanced-sort-order-toggle"
@@ -178,18 +178,18 @@ function submitSearch(): void {
           border
           divided
           class="d-flex"
-          aria-label="Sort order"
+          aria-label="排序方式"
         >
-          <v-btn value="descending" class="flex-1-1-0">Descending</v-btn>
-          <v-btn value="ascending" class="flex-1-1-0">Ascending</v-btn>
-          <v-btn value="random" class="flex-1-1-0">Random</v-btn>
+          <v-btn value="descending" class="flex-1-1-0 px-1" min-width="0">从新到旧</v-btn>
+          <v-btn value="ascending" class="flex-1-1-0 px-1" min-width="0">从旧到新</v-btn>
+          <v-btn value="random" class="flex-1-1-0 px-1" min-width="0">随机</v-btn>
         </v-btn-toggle>
       </v-card-text>
 
       <v-card-actions>
-        <v-btn variant="text" @click="clearAll">Clear All</v-btn>
+        <v-btn variant="text" @click="clearAll">清空</v-btn>
         <v-spacer />
-        <v-btn color="primary" variant="elevated" @click="submitSearch">Search</v-btn>
+        <v-btn color="primary" variant="elevated" @click="submitSearch">搜索</v-btn>
       </v-card-actions>
     </v-card>
   </v-dialog>

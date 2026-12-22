@@ -64,7 +64,7 @@ const constStore = useConstStore('mainId')
 const vuetifyTheme = useTheme()
 
 const themeIsLight = computed<boolean>({
-  get: () => constStore.theme === 'light',
+  get: () => vuetifyTheme.global.name.value === 'light',
   set: () => {
     constStore.toggleTheme(vuetifyTheme).catch((err: unknown) => {
       console.error('Failed to update theme (via LoginPage):', err)

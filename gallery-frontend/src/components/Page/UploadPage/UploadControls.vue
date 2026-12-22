@@ -18,9 +18,9 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="upload-controls border-b bg-surface">
-    <div class="upload-presets px-4 pt-3 pb-2">
-      <div class="text-body-2 font-weight-medium text-medium-emphasis mb-2">Presets</div>
+  <v-sheet class="flex-shrink-0 border-b">
+    <v-sheet max-width="900" class="px-4 pt-3 pb-2">
+      <v-sheet class="text-body-medium font-weight-medium text-medium-emphasis mb-2">上传选项</v-sheet>
 
       <v-row class="ma-0" density="comfortable">
         <v-col cols="12" sm="6" class="pa-0 pr-sm-2 pb-2">
@@ -29,7 +29,7 @@ const emit = defineEmits<{
             :items="albums"
             item-title="displayName"
             item-value="albumId"
-            label="Presigned albums"
+            label="添加到相册"
             density="compact"
             variant="outlined"
             clearable
@@ -38,7 +38,7 @@ const emit = defineEmits<{
             closable-chips
             :hide-no-data="false"
             menu-icon="mdi-menu-down"
-            no-data-text="No albums available"
+            no-data-text="暂无相册"
             hide-details
             autocomplete="off"
           />
@@ -48,7 +48,7 @@ const emit = defineEmits<{
           <v-combobox
             v-model="presignedTags"
             :items="tagSuggestions"
-            label="Presigned tags"
+            label="添加标签"
             density="compact"
             variant="outlined"
             clearable
@@ -57,16 +57,16 @@ const emit = defineEmits<{
             closable-chips
             :hide-no-data="false"
             menu-icon="mdi-menu-down"
-            no-data-text="No tags available"
+            no-data-text="暂无标签"
             hide-details
             autocomplete="off"
           />
         </v-col>
       </v-row>
 
-    </div>
+    </v-sheet>
 
-    <div class="d-flex align-center flex-wrap ga-2 px-4 py-2">
+    <v-sheet class="d-flex align-center flex-wrap ga-2 px-4 py-2">
       <v-btn
         color="primary"
         variant="flat"
@@ -75,7 +75,7 @@ const emit = defineEmits<{
         data-testid="upload-add-files"
         @click="emit('addFiles')"
       >
-        Add Files
+        选择文件
       </v-btn>
 
       <v-btn
@@ -85,7 +85,7 @@ const emit = defineEmits<{
         :disabled="!hasActiveWork"
         @click="emit('cancelAll')"
       >
-        Cancel All
+        全部取消
       </v-btn>
 
       <v-spacer />
@@ -96,18 +96,8 @@ const emit = defineEmits<{
         class="text-none"
         @click="emit('showFormats')"
       >
-        Supported Formats
+        支持的格式
       </v-btn>
-    </div>
-  </div>
+    </v-sheet>
+  </v-sheet>
 </template>
-
-<style scoped>
-.upload-controls {
-  flex: 0 0 auto;
-}
-
-.upload-presets {
-  max-width: 900px;
-}
-</style>

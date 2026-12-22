@@ -98,8 +98,9 @@ defineExpose({
         v-for="subindex in placeholderColNum"
         :key="`extra-${subindex}`"
         ref="placeholderRowRef"
-        class="bg-placeholder ma-1"
+        class="bg-surface-light rounded"
         :style="{
+          margin: `${paddingPixel}px`,
           flexGrow: '1',
           position: 'relative',
           width: `${placeholderWidth}px`

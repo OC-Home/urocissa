@@ -81,7 +81,7 @@ export interface FetchRowPayload {
   index: number
   timestamp: number
   windowWidth: number
-  isLastRow: boolean
+  groupByDay: boolean
   timestampToken: string
   subRowHeightScale: number
   limitRatio: boolean

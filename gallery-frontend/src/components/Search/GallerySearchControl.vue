@@ -15,6 +15,7 @@ import {
 const props = withDefaults(
   defineProps<{
     sortOrder: GallerySortOrder
+    separateSort?: boolean
     halfWidth?: boolean
     canSave?: boolean
     narrowActivator?: 'wide' | 'icon'
@@ -24,6 +25,7 @@ const props = withDefaults(
     desktopLayout?: 'flow' | 'center-quarter'
   }>(),
   {
+    separateSort: false,
     halfWidth: false,
     canSave: false,
     narrowActivator: 'wide',
@@ -69,7 +71,7 @@ const narrowActivatorIcon = computed(() =>
 )
 const narrowActivatorColor = computed(() => (hasActiveSearch.value ? 'primary' : undefined))
 const narrowActivatorAriaLabel = computed(() =>
-  hasActiveSearch.value ? 'Search. Filter active.' : 'Search'
+  hasActiveSearch.value ? '搜索，已启用筛选' : '搜索'
 )
 const saveDisabled = computed(
   () => !props.canSave || (searchQuery.value?.trim() ?? '') === ''
@@ -171,6 +173,7 @@ function saveCurrentSearch(): void {
   emit('save', query)
 }
 
+defineExpose({ openAdvancedSearch })
 onUnmounted(clearBlurTimeout)
 </script>
 
@@ -195,10 +198,11 @@ onUnmounted(clearBlurTimeout)
           <v-text-field
             id="nav-search-input"
             v-model="searchQuery"
-            rounded
+            rounded="lg"
+            density="comfortable"
             class="ma-0"
             bg-color="surface-light"
-            label="Search"
+            label="搜索照片、相册或标签"
             autocomplete="off"
             clearable
             persistent-clear
@@ -222,16 +226,16 @@ onUnmounted(clearBlurTimeout)
                 variant="text"
                 size="small"
                 tabindex="0"
-                aria-label="Clear search"
+                aria-label="清空搜索"
               />
             </template>
             <template #append-inner>
               <v-btn
-                v-if="props.showSaveAction"
+                v-if="props.showSaveAction && hasActiveSearch"
                 icon="mdi-bookmark-plus-outline"
                 variant="text"
                 size="small"
-                aria-label="Save search"
+                aria-label="保存搜索"
                 :disabled="saveDisabled"
                 @mousedown.stop.prevent
                 @click.stop="saveCurrentSearch"
@@ -240,11 +244,12 @@ onUnmounted(clearBlurTimeout)
                 icon="mdi-tune"
                 variant="text"
                 size="small"
-                aria-label="Advanced search"
+                aria-label="高级搜索"
                 @mousedown.stop.prevent
                 @click.stop="openAdvancedSearch"
               />
               <v-btn
+                v-if="!props.separateSort"
                 :icon="quickSortPresentation.icon"
                 variant="text"
                 size="small"

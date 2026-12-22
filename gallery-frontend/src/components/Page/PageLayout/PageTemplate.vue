@@ -1,50 +1,12 @@
-<template>
-  <HomeMainBar />
-  <Drawer />
-
-  <div class="page-root" :style="{ height: `calc(100% - ${navBarHeight}px)` }">
-    <slot name="overlay"></slot>
-
-    <v-container
-      v-if="resolved.ready"
-      :id="resolved.containerId"
-      :class="wrapperContainerClass"
-      fluid
-    >
-      <v-row justify="center" :class="wrapperRowClass">
-        <v-col
-          :cols="resolved.col.cols"
-          :sm="resolved.col.sm"
-          :md="resolved.col.md"
-          :lg="resolved.col.lg"
-          :class="wrapperColClass"
-        >
-          <v-card tile flat :class="wrapperCardClass">
-            <slot name="content"></slot>
-          </v-card>
-        </v-col>
-      </v-row>
-    </v-container>
-
-    <v-container
-      v-else
-      fluid
-      class="fill-height d-flex align-center justify-center bg-surface-light"
-    >
-      <slot name="loading">
-        <v-progress-circular indeterminate />
-      </slot>
-    </v-container>
-  </div>
-</template>
-
 <script setup lang="ts">
-import { computed, provide, ref, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import HomeMainBar from '@/components/NavBar/HomeBars/HomeMainBar.vue'
+import BaseModal from '@/components/Modal/BaseModal.vue'
+import FolderImport from '@/components/Page/Config/FolderImport.vue'
+import { useModalStore } from '@/store/modalStore'
 import Drawer from './Drawer.vue'
 import { useCollectionStore } from '@/store/collectionStore'
-import { navBarHeight } from '@/type/constants'
 
 interface PageCol {
   cols?: number
@@ -66,6 +28,7 @@ interface PresetConfig {
   colClass: string | string[]
 }
 
+const modal = useModalStore('mainId')
 const baseContainerClass = 'h-100 w-100 pa-0 min-h-0'
 const baseCardClass = 'overflow-y-auto w-100'
 
@@ -134,9 +97,7 @@ const props = withDefaults(
   }
 )
 
-const showDrawer = ref(false)
 const collectionStore = useCollectionStore('mainId')
-provide('showDrawer', showDrawer)
 
 const exitEditMode = () => {
   if (collectionStore.editModeOn) {
@@ -225,6 +186,56 @@ const wrapperCardClass = computed(() => {
   return base
 })
 </script>
+
+<template>
+  <Drawer />
+  <BaseModal
+    v-if="modal.showFolderImport"
+    v-model="modal.showFolderImport"
+    title="导入服务器文件夹"
+    width="640"
+    content-class="pa-0"
+  >
+    <v-row no-gutters><FolderImport /></v-row>
+  </BaseModal>
+  <v-sheet class="d-flex flex-column h-100">
+    <HomeMainBar />
+    <v-sheet class="page-root flex-grow-1 min-h-0">
+      <slot name="overlay"></slot>
+
+      <v-container
+        v-if="resolved.ready"
+        :id="resolved.containerId"
+        :class="wrapperContainerClass"
+        fluid
+      >
+        <v-row justify="center" :class="wrapperRowClass">
+          <v-col
+            :cols="resolved.col.cols"
+            :sm="resolved.col.sm"
+            :md="resolved.col.md"
+            :lg="resolved.col.lg"
+            :class="wrapperColClass"
+          >
+            <v-card tile flat :class="wrapperCardClass">
+              <slot name="content"></slot>
+            </v-card>
+          </v-col>
+        </v-row>
+      </v-container>
+
+      <v-container
+        v-else
+        fluid
+        class="h-100 d-flex align-center justify-center bg-surface-light"
+      >
+        <slot name="loading">
+          <v-progress-circular indeterminate />
+        </slot>
+      </v-container>
+    </v-sheet>
+  </v-sheet>
+</template>
 
 <style scoped>
 #table-container {

@@ -1,105 +1,6 @@
-<template>
-  <div class="h-100 py-2" :style="{ width: `${scrollBarWidth}px` }">
-    <div
-      v-if="imageContainerRef"
-      class="h-100 v-sheet"
-      ref="scrollbarRef"
-      id="scroll-bar"
-      :style="{
-        position: 'relative',
-        zIndex: 3,
-        cursor: `vertical-text`,
-        touchAction: 'none',
-        overscrollBehavior: 'contain'
-      }"
-      @click="handleClick"
-      @mousedown="handleMouseDown"
-      @mouseup="handleMouseUp"
-      @mousemove="handleHover"
-      @mouseleave="handleMouseLeave"
-      @touchstart="handleTouchStart"
-      @touchend="handleTouchEnd"
-      @touchmove="handleMove"
-    >
-      <v-sheet
-        id="main-sheet"
-        class="position-relative w-100 h-100"
-        :style="{
-          pointerEvents: 'none'
-        }"
-      >
-        <v-sheet
-          v-if="scrollbarRef"
-          class="w-100 position-absolute bg-transparent"
-          :style="{
-            height: `${scrollbarHeight / rowLength}px`,
-            top: `${(currentDateChipIndex / rowLength) * 100}%`,
-            borderBottom: '1px solid rgb(var(--v-theme-primary))'
-          }"
-        >
-        </v-sheet>
-        <!-- Chips to show the all year labels. -->
-        <v-chip
-          v-for="scrollbarData in displayScrollbarDataArrayYear"
-          :key="scrollbarData.index"
-          size="x-small"
-          variant="text"
-          class="w-100 position-absolute pa-0 ma-0 d-flex align-center justify-center"
-          :style="{
-            top: `${(Math.floor(scrollbarData.index / layoutBatchNumber) / rowLength) * 100}%`,
-            userSelect: 'none',
-            zIndex: 3
-          }"
-        >
-          {{ scrollbarData.year }}
-        </v-chip>
-        <!-- This sheet's height is adjusted to visually indicate the size of the current row block. -->
-        <v-sheet
-          v-if="scrollbarRef && hoverLabelRowIndex !== undefined"
-          id="current-block-sheet"
-          :class="[
-            'w-100 position-absolute',
-            scrollbarStore.isHovering || scrollbarStore.isDragging
-              ? 'bg-surface-light'
-              : 'bg-surface'
-          ]"
-          :style="{
-            height: `${scrollbarHeight / rowLength}px`,
-            top: `${(hoverLabelRowIndex / rowLength) * 100}%`,
-            borderBottom: '1px solid rgb(var(--v-theme-primary))'
-          }"
-        >
-        </v-sheet>
-        <!-- Chip to show the current view year and month label. Positioned independently to stay within scrollbar bounds. -->
-        <v-sheet
-          v-if="
-            hoverLabelDate !== undefined &&
-            hoverLabelRowIndex !== undefined &&
-            scrollbarRef &&
-            (configStore.isMobile
-              ? scrollbarStore.isDragging
-              : scrollbarStore.isHovering || scrollbarStore.isDragging)
-          "
-          id="current-month-sheet"
-          class="position-absolute d-flex align-center justify-center text-body-small bg-surface"
-          :style="{
-            height: `25px`,
-            width: `${scrollBarWidth}px`,
-            top: `${labelTop}px`,
-            left: `-${scrollBarWidth + 8}px`,
-            zIndex: 4,
-            userSelect: 'none'
-          }"
-        >
-          {{ hoverLabelDate }}
-        </v-sheet>
-      </v-sheet>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
 import { ref, inject, Ref, computed, watch, watchEffect, onMounted, onBeforeUnmount } from 'vue'
+import { useDisplay } from 'vuetify'
 import { clamp, debounce } from 'lodash'
 import { useElementSize, useMouseInElement } from '@vueuse/core'
 import { usePrefetchStore } from '@/store/prefetchStore'
@@ -114,6 +15,7 @@ import { fixedBigRowHeight, layoutBatchNumber, scrollBarWidth } from '@/type/con
 import { useScrollTopStore } from '@/store/scrollTopStore'
 import { getInjectValue, getScrollUpperBound } from '@utils/getter'
 import { useConfigStore } from '@/store/configStore'
+const { smAndDown } = useDisplay()
 const isScrolling = ref(false)
 const hoverLabelRowIndex: Ref<number | undefined> = ref(undefined)
 const currentDateChipIndex = ref(0)
@@ -406,3 +308,97 @@ onMounted(() => {
   })
 })
 </script>
+
+<template>
+  <v-sheet class="h-100 py-2" :width="smAndDown ? 10 : scrollBarWidth">
+    <div
+      v-if="imageContainerRef && rowLength > 1"
+      class="h-100 v-sheet"
+      ref="scrollbarRef"
+      id="scroll-bar"
+      :style="{
+        position: 'relative',
+        zIndex: 3,
+        cursor: `vertical-text`,
+        touchAction: 'none',
+        overscrollBehavior: 'contain'
+      }"
+      @click="handleClick"
+      @mousedown="handleMouseDown"
+      @mouseup="handleMouseUp"
+      @mousemove="handleHover"
+      @mouseleave="handleMouseLeave"
+      @touchstart="handleTouchStart"
+      @touchend="handleTouchEnd"
+      @touchmove="handleMove"
+    >
+      <v-sheet
+        id="main-sheet"
+        class="position-relative w-100 h-100 border-s"
+        :style="{
+          pointerEvents: 'none'
+        }"
+      >
+        <v-sheet
+          v-if="scrollbarRef"
+          class="position-absolute bg-transparent"
+          :style="{
+            top: `${(currentDateChipIndex / rowLength) * 100}%`, left: '-4px', zIndex: 3
+          }"
+        >
+          <v-sheet color="primary" rounded="circle" width="8" height="8" />
+        </v-sheet>
+        <!-- Chips to show the all year labels. -->
+        <v-chip
+          v-for="scrollbarData in smAndDown ? [] : displayScrollbarDataArrayYear"
+          :key="scrollbarData.index"
+          size="x-small"
+          variant="text"
+          class="w-100 position-absolute pa-0 ma-0 d-flex align-center justify-center"
+          :style="{
+            top: `${(Math.floor(scrollbarData.index / layoutBatchNumber) / rowLength) * 100}%`,
+            userSelect: 'none',
+            zIndex: 3
+          }"
+        >
+          {{ scrollbarData.year }}
+        </v-chip>
+        <!-- This sheet's height is adjusted to visually indicate the size of the current row block. -->
+        <v-sheet
+          v-if="scrollbarRef && hoverLabelRowIndex !== undefined && (scrollbarStore.isHovering || scrollbarStore.isDragging)"
+          id="current-block-sheet"
+          class="w-100 position-absolute" color="surface-light"
+          :style="{
+            height: `${scrollbarHeight / rowLength}px`,
+            top: `${(hoverLabelRowIndex / rowLength) * 100}%`,
+            borderBottom: '1px solid rgb(var(--v-theme-primary))'
+          }"
+        >
+        </v-sheet>
+        <!-- Chip to show the current view year and month label. Positioned independently to stay within scrollbar bounds. -->
+        <v-sheet
+          v-if="
+            hoverLabelDate !== undefined &&
+            hoverLabelRowIndex !== undefined &&
+            scrollbarRef &&
+            (configStore.isMobile
+              ? scrollbarStore.isDragging
+              : scrollbarStore.isHovering || scrollbarStore.isDragging)
+          "
+          id="current-month-sheet"
+          class="position-absolute d-flex align-center justify-center text-body-small bg-surface"
+          :style="{
+            height: `25px`,
+            width: `${scrollBarWidth}px`,
+            top: `${labelTop}px`,
+            left: `-${scrollBarWidth + 8}px`,
+            zIndex: 4,
+            userSelect: 'none'
+          }"
+        >
+          {{ hoverLabelDate }}
+        </v-sheet>
+      </v-sheet>
+    </div>
+  </v-sheet>
+</template>

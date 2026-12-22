@@ -1,83 +1,3 @@
-<template>
-  <v-col cols="12">
-    <v-card border flat>
-      <v-card-title class="font-weight-bold">One-Time Import</v-card-title>
-      <v-divider thickness="4" variant="double"></v-divider>
-
-      <v-list-item
-        title="Import Folder"
-        :subtitle="selectedPath || 'No folder selected'"
-        prepend-icon="mdi-folder-arrow-down-outline"
-        lines="two"
-      >
-        <template #append>
-          <div class="d-flex ga-2 flex-wrap justify-end">
-            <v-btn
-              variant="tonal"
-              prepend-icon="mdi-folder-search-outline"
-              class="text-none font-weight-medium"
-              :disabled="isRunning"
-              @click="showFilePicker = true"
-            >
-              Browse
-            </v-btn>
-            <v-btn
-              color="primary"
-              variant="flat"
-              prepend-icon="mdi-play"
-              class="text-none font-weight-medium"
-              :disabled="!selectedPath || isRunning"
-              :loading="loading"
-              @click="startImport"
-            >
-              Scan Once
-            </v-btn>
-          </div>
-        </template>
-      </v-list-item>
-
-      <v-divider></v-divider>
-
-      <v-list-item
-        title="Status"
-        :subtitle="statusSubtitle"
-        :prepend-icon="statusIcon"
-        lines="two"
-      >
-        <template #append>
-          <v-btn
-            v-if="isRunning"
-            variant="outlined"
-            color="warning"
-            prepend-icon="mdi-stop"
-            class="text-none"
-            :loading="cancelLoading"
-            :disabled="status.cancelRequested"
-            @click="cancelImport"
-          >
-            Cancel
-          </v-btn>
-        </template>
-      </v-list-item>
-
-      <v-row class="ma-0 px-4 pb-4" dense>
-        <v-col v-for="counter in counters" :key="counter.label" cols="6" sm="3">
-          <v-sheet border rounded class="pa-3">
-            <div class="text-caption text-medium-emphasis">{{ counter.label }}</div>
-            <div class="text-h6">{{ counter.value }}</div>
-          </v-sheet>
-        </v-col>
-      </v-row>
-    </v-card>
-  </v-col>
-
-  <ServerFilePicker
-    v-model="showFilePicker"
-    :initial-path="selectedPath"
-    @select="onFilePickerSelect"
-  />
-</template>
-
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
@@ -115,18 +35,18 @@ let pollTimer: ReturnType<typeof setInterval> | undefined
 const isRunning = computed(() => status.value.state === 'running')
 
 const counters = computed(() => [
-  { label: 'Scanned', value: status.value.scanned },
-  { label: 'Matched', value: status.value.matched },
-  { label: 'Processed', value: status.value.processed },
-  { label: 'Failed', value: status.value.failed }
+  { label: '已扫描', value: status.value.scanned },
+  { label: '已匹配', value: status.value.matched },
+  { label: '已处理', value: status.value.processed },
+  { label: '失败', value: status.value.failed }
 ])
 
 const stateLabel: Record<FolderImportState, string> = {
-  idle: 'Idle',
-  running: 'Running',
-  completed: 'Completed',
-  canceled: 'Canceled',
-  failed: 'Failed'
+  idle: '空闲',
+  running: '扫描中',
+  completed: '已完成',
+  canceled: '已取消',
+  failed: '失败'
 }
 
 const statusIcon = computed(() => {
@@ -145,11 +65,11 @@ const formatTime = (value: number | null) => {
 const statusSubtitle = computed(() => {
   const root = status.value.root
   const label = stateLabel[status.value.state]
-  if (status.value.state === 'idle') return 'No import has run yet'
+  if (status.value.state === 'idle') return '暂无导入记录'
   if (status.value.state === 'running') {
     return status.value.cancelRequested
-      ? `Canceling ${root ?? ''}`
-      : `Scanning ${root ?? ''}`
+      ? `正在取消 ${root ?? ''}`
+      : `正在扫描 ${root ?? ''}`
   }
 
   const finished = formatTime(status.value.finishedAt)
@@ -188,7 +108,7 @@ const onFilePickerSelect = (path: string) => {
 
 const startImport = async () => {
   if (!selectedPath.value) {
-    messageStore.error('Select a folder before starting import')
+    messageStore.error('请先选择目录')
     return
   }
 
@@ -199,7 +119,7 @@ const startImport = async () => {
   })
 
   if (success === true) {
-    messageStore.success('Folder import started')
+    messageStore.success('文件夹导入已开始')
     await refreshStatus()
   }
 
@@ -214,7 +134,7 @@ const cancelImport = async () => {
   })
 
   if (success === true) {
-    messageStore.info('Folder import cancel requested')
+    messageStore.info('已请求取消导入')
     await refreshStatus()
   }
 
@@ -229,3 +149,80 @@ onBeforeUnmount(() => {
   stopPolling()
 })
 </script>
+
+<template>
+  <v-col cols="12">
+    <v-card border flat>
+      <v-card-title class="font-weight-bold">一次性导入</v-card-title>
+      <v-divider thickness="4" variant="double"></v-divider>
+
+      <v-list-item
+        title="导入目录"
+        :subtitle="selectedPath || '还没有选择目录'"
+        prepend-icon="mdi-folder-arrow-down-outline"
+        lines="two"
+      />
+      <v-card-actions class="px-4 flex-wrap justify-end">
+        <v-btn
+          variant="tonal"
+          prepend-icon="mdi-folder-search-outline"
+          class="text-none font-weight-medium"
+          :disabled="isRunning"
+          @click="showFilePicker = true"
+        >
+          选择目录
+        </v-btn>
+        <v-btn
+          color="primary"
+          variant="flat"
+          prepend-icon="mdi-play"
+          class="text-none font-weight-medium"
+          :disabled="!selectedPath || isRunning"
+          :loading="loading"
+          @click="startImport"
+        >
+          开始扫描
+        </v-btn>
+      </v-card-actions>
+
+      <v-divider></v-divider>
+
+      <v-list-item
+        title="状态"
+        :subtitle="statusSubtitle"
+        :prepend-icon="statusIcon"
+        lines="two"
+      >
+        <template #append>
+          <v-btn
+            v-if="isRunning"
+            variant="outlined"
+            color="warning"
+            prepend-icon="mdi-stop"
+            class="text-none"
+            :loading="cancelLoading"
+            :disabled="status.cancelRequested"
+            @click="cancelImport"
+          >
+            取消
+          </v-btn>
+        </template>
+      </v-list-item>
+
+      <v-row class="ma-0 px-4 pb-4" dense>
+        <v-col v-for="counter in counters" :key="counter.label" cols="6" sm="3">
+          <v-sheet border rounded class="pa-3">
+            <v-sheet class="text-body-small text-medium-emphasis">{{ counter.label }}</v-sheet>
+            <v-sheet class="text-title-medium">{{ counter.value }}</v-sheet>
+          </v-sheet>
+        </v-col>
+      </v-row>
+    </v-card>
+  </v-col>
+
+  <ServerFilePicker
+    v-model="showFilePicker"
+    :initial-path="selectedPath"
+    @select="onFilePickerSelect"
+  />
+</template>

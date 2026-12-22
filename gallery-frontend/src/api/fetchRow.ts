@@ -64,7 +64,7 @@ export async function fetchRowInWorker(index: number, isolationId: IsolationId) 
       index,
       timestamp,
       windowWidth: prefetchStore.windowWidth,
-      isLastRow: index === prefetchStore.rowLength - 1,
+      groupByDay: prefetchStore.groupByDay,
       timestampToken,
       subRowHeightScale: constStore.subRowHeightScale,
       limitRatio: constStore.limitRatio

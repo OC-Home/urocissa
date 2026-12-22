@@ -1,202 +1,71 @@
-<template>
-  <v-dialog v-model="modalStore.showSettingModal" id="setting-modal" max-width="500">
-    <v-card border flat class="rounded-lg">
-      <v-card-title class="font-weight-bold">Settings</v-card-title>
-      <v-divider thickness="4" variant="double"></v-divider>
-
-      <v-list-item class="pt-4">
-        <v-list-item-title class="mb-2">Thumbnail size</v-list-item-title>
-        <v-slider
-          show-ticks="always"
-          v-model="subRowHeightScaleValue"
-          :min="250"
-          :max="450"
-          :step="10"
-          :disabled="!initializedStore.initialized"
-          hide-details
-          thumb-size="16"
-          prepend-icon="mdi-minus"
-          append-icon="mdi-plus"
-          color="primary"
-          @click:prepend="onSubRowHeightScaleUpdate(-10)"
-          @click:append="onSubRowHeightScaleUpdate(10)"
-        ></v-slider>
-      </v-list-item>
-
-      <v-divider></v-divider>
-
-      <v-list-item
-        title="Show Filename Chip"
-        @click="onShowFilenameChipUpdate(!showFilenameChipValue)"
-      >
-        <template #append>
-          <v-switch
-            :model-value="showFilenameChipValue"
-            @update:model-value="onShowFilenameChipUpdate"
-            :disabled="!initializedStore.initialized"
-            color="primary"
-            inset
-            hide-details
-            @click.stop
-          ></v-switch>
-        </template>
-      </v-list-item>
-
-      <v-divider></v-divider>
-
-      <v-list-item @click="onLimitRationUpdate(!limitRatioValue)">
-        <template #title>
-          <div class="d-flex align-center">
-            Restricted Ratio
-            <v-tooltip location="top" max-width="300">
-              <template #activator="{ props }">
-                <v-icon
-                  v-bind="props"
-                  icon="mdi-alert-circle-outline"
-                  size="small"
-                  color="medium-emphasis"
-                  class="ml-2"
-                  style="cursor: help"
-                ></v-icon>
-              </template>
-              <span>
-                <b>For extreme aspect-ratio images:</b><br />
-                <b>On:</b> Containers stay between 1:2 and 2:1, cropping the excess.<br />
-                <b>Off:</b> Images use their original aspect ratio.
-              </span>
-            </v-tooltip>
-          </div>
-        </template>
-        <template #append>
-          <v-switch
-            :model-value="limitRatioValue"
-            @update:model-value="onLimitRationUpdate"
-            :disabled="!initializedStore.initialized"
-            color="primary"
-            inset
-            hide-details
-            @click.stop
-          ></v-switch>
-        </template>
-      </v-list-item>
-
-      <v-divider></v-divider>
-
-      <v-list-item @click="onViewBarOverlayUpdate(!viewBarOverlayValue)">
-        <template #title>
-          <div class="d-flex align-center">
-            ViewBar Overlay
-            <v-tooltip location="top" max-width="300">
-              <template #activator="{ props }">
-                <v-icon
-                  v-bind="props"
-                  icon="mdi-alert-circle-outline"
-                  size="small"
-                  color="medium-emphasis"
-                  class="ml-2"
-                  style="cursor: help"
-                ></v-icon>
-              </template>
-              <span>
-                <b>When viewing photos:</b><br />
-                <b>On:</b> The navigation bar overlays the image.<br />
-                <b>Off:</b> The image is pushed down to prevent obstruction.
-              </span>
-            </v-tooltip>
-          </div>
-        </template>
-        <template #append>
-          <v-switch
-            :model-value="viewBarOverlayValue"
-            @update:model-value="onViewBarOverlayUpdate"
-            :disabled="!initializedStore.initialized"
-            color="primary"
-            inset
-            hide-details
-            @click.stop
-          ></v-switch>
-        </template>
-      </v-list-item>
-
-      <v-card-actions>
-        <v-spacer></v-spacer>
-        <v-btn @click="modalStore.showSettingModal = false">Close</v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
-</template>
-
 <script setup lang="ts">
-import { computed } from 'vue'
+import { useTheme } from 'vuetify'
 import { useModalStore } from '@/store/modalStore'
 import { useInitializedStore } from '@/store/initializedStore'
 import { useConstStore } from '@/store/constStore'
 
-const modalStore = useModalStore('mainId')
+const modal = useModalStore('mainId')
 const initializedStore = useInitializedStore('mainId')
-const constStore = useConstStore('mainId')
+const settings = useConstStore('mainId')
+const theme = useTheme()
+const themes = [
+  { value: 'light', title: '浅色', icon: 'mdi-weather-sunny' },
+  { value: 'dark', title: '深色', icon: 'mdi-weather-night' },
+  { value: 'system', title: '跟随系统', icon: 'mdi-monitor' }
+] as const
+const switches = [
+  { key: 'showFilenameChip', title: '显示文件名', update: (v: boolean) => settings.updateShowFilenameChip(v) },
+  { key: 'limitRatio', title: '裁剪过长或过宽的缩略图', update: (v: boolean) => settings.updateLimitRation(v) },
+  { key: 'viewBarOverlay', title: '查看照片时悬浮显示工具栏', update: (v: boolean) => settings.updateViewBarOverlay(v) }
+] as const
 
-// Read/write computed for subRowHeightScale (source of truth is constStore)
-const subRowHeightScaleValue = computed<number>({
-  get: () => constStore.subRowHeightScale,
-  set: (newVal: number | null) => {
-    const value = newVal ?? constStore.subRowHeightScale
-    const clamped = Math.max(250, Math.min(450, value))
-    constStore.updateSubRowHeightScale(clamped).catch((error: unknown) => {
-      console.error('Failed to update subRowHeightScale (via setter):', error)
-    })
-  }
-})
-
-// Read/write computed for showFilenameChip (source of truth is constStore)
-const showFilenameChipValue = computed<boolean>({
-  get: () => constStore.showFilenameChip,
-  set: (newVal: boolean | null) => {
-    constStore.updateShowFilenameChip(newVal ?? true).catch((error: unknown) => {
-      console.error('Failed to update showFilenameChip (via setter):', error)
-    })
-  }
-})
-
-// Handler invoked when the slider updates its model value
-const onSubRowHeightScaleUpdate = (newValue: number | null) => {
-  const value = newValue ?? constStore.subRowHeightScale
-  const clamped = Math.max(250, Math.min(450, value))
-  constStore.updateSubRowHeightScale(clamped).catch((error: unknown) => {
-    console.error('Failed to update subRowHeightScale:', error)
-  })
-}
-
-const onShowFilenameChipUpdate = (newValue: boolean | null) => {
-  constStore.updateShowFilenameChip(newValue ?? true).catch((error: unknown) => {
-    console.error('Failed to update showFilenameChip:', error)
-  })
-}
-
-const limitRatioValue = computed(() => constStore.limitRatio)
-
-const onLimitRationUpdate = (newValue: boolean | null) => {
-  constStore.updateLimitRation(newValue ?? false).catch((error: unknown) => {
-    console.error('Failed to update limitRatio:', error)
-  })
-}
-
-const viewBarOverlayValue = computed<boolean>({
-  get: () => constStore.viewBarOverlay,
-  set: (newVal: boolean | null) => {
-    if (newVal !== null) {
-      constStore.updateViewBarOverlay(newVal).catch((error: unknown) => {
-        console.error('Failed to update viewBarOverlay (via setter):', error)
-      })
-    }
-  }
-})
-
-const onViewBarOverlayUpdate = (newValue: boolean | null) => {
-  if (newValue !== null) {
-    constStore.updateViewBarOverlay(newValue).catch((error: unknown) => {
-      console.error('Failed to update viewBarOverlay:', error)
-    })
-  }
+async function changeTheme(value: typeof settings.theme) {
+  await theme.change(value)
+  await settings.updateTheme(value)
 }
 </script>
+
+<template>
+  <v-dialog id="setting-modal" v-model="modal.showSettingModal" max-width="480" scrollable>
+    <v-card rounded="lg">
+      <v-toolbar color="transparent" title="显示设置" class="px-2">
+        <v-btn icon="mdi-close" aria-label="关闭设置" @click="modal.showSettingModal = false" />
+      </v-toolbar>
+      <v-card-text class="pa-4 pt-0">
+        <v-list border rounded="lg" bg-color="transparent" lines="one">
+          <v-list-item title="外观">
+            <v-btn-toggle
+              class="my-3 w-100" density="comfortable" rounded="lg" variant="outlined"
+              color="primary" mandatory :model-value="settings.theme" @update:model-value="changeTheme">
+              <v-btn v-for="mode in themes" :key="mode.value" :value="mode.value" class="flex-grow-1 px-2" min-width="0">
+                <v-icon :icon="mode.icon" class="me-2 d-none d-sm-flex" />{{ mode.title }}
+              </v-btn>
+            </v-btn-toggle>
+          </v-list-item>
+          <v-divider />
+          <v-list-item class="pt-3" title="缩略图大小">
+            <v-slider
+              :model-value="settings.subRowHeightScale" :min="250" :max="450" :step="10"
+              :disabled="!initializedStore.initialized" hide-details thumb-size="16" color="primary"
+              aria-label="缩略图大小" prepend-icon="mdi-minus" append-icon="mdi-plus"
+              @update:model-value="settings.updateSubRowHeightScale"
+              @click:prepend="settings.updateSubRowHeightScale(Math.max(250, settings.subRowHeightScale - 10))"
+              @click:append="settings.updateSubRowHeightScale(Math.min(450, settings.subRowHeightScale + 10))" />
+          </v-list-item>
+          <template v-for="option in switches" :key="option.key">
+            <v-divider />
+            <v-list-item
+              :title="option.title" lines="two" :disabled="!initializedStore.initialized"
+              @click="option.update(!settings[option.key])">
+              <template #append>
+                <v-switch
+                  :model-value="settings[option.key]" :aria-label="option.title" inset color="primary" hide-details
+                  :disabled="!initializedStore.initialized" @click.stop @update:model-value="option.update(!!$event)" />
+              </template>
+            </v-list-item>
+          </template>
+        </v-list>
+      </v-card-text>
+    </v-card>
+  </v-dialog>
+</template>

@@ -294,23 +294,24 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="w-100 h-100 d-flex flex-column">
+  <v-sheet class="w-100 h-100 d-flex flex-column">
     <!-- This router-view contains ViewPage.vue. -->
     <router-view></router-view>
 
-    <div class="w-100 flex-grow-0 flex-shrink-0">
+    <v-sheet class="w-100 flex-grow-0 flex-shrink-0">
       <slot name="home-toolbar"></slot>
-    </div>
+    </v-sheet>
 
-    <div class="w-100 flex-grow-1 min-h-0 d-flex">
+    <v-sheet class="w-100 flex-grow-1 min-h-0 d-flex">
       <div
         id="image-container"
         ref="imageContainerRef"
         v-bind="scrollDebugAttributes"
-        class="d-flex flex-wrap position-relative flex-grow-1 min-h-0 h-100 pa-1 pb-2 bg-surface-light overflow-y-scroll"
+        class="d-flex flex-wrap position-relative flex-grow-1 min-h-0 h-100 px-2 ps-md-5 pe-md-1 pb-2 bg-surface overflow-y-scroll"
         @scroll="onScroll"
         @scrollend="onScrollEnd"
       >
+        <v-progress-circular v-if="!initializedStore.initialized" class="ma-auto" color="primary" indeterminate />
         <Buffer
           v-if="initializedStore.initialized && prefetchStore.dataLength > 0"
           :buffer-height="bufferHeight"
@@ -327,14 +328,14 @@ onBeforeUnmount(() => {
         />
       </div>
 
-      <div class="flex-grow-0 flex-shrink-0 bg-surface-light" style="overflow: visible">
+      <v-sheet v-show="prefetchStore.rowLength > 1" class="flex-grow-0 flex-shrink-0">
         <ScrollBar
           :isolation-id="props.isolationId"
           @scroll-jump="requestLogicalPositionSync('scrollbar')"
         />
-      </div>
-    </div>
-  </div>
+      </v-sheet>
+    </v-sheet>
+  </v-sheet>
 </template>
 
 <style scoped>

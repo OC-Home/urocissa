@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
     card-class="upload-page-card overflow-hidden w-100 rounded-lg bg-surface"
   >
     <template #content>
-      <div class="upload-page d-flex flex-column h-100">
+      <v-sheet class="min-h-0 d-flex flex-column h-100">
         <UploadQueuePanel
           v-model:presigned-album-ids="presignedAlbumIds"
           v-model:presigned-tags="presignedTags"
@@ -116,38 +116,32 @@ onBeforeUnmount(() => {
           :tag-suggestions="tagSuggestions"
           @show-formats="showFormats = true"
         />
-      </div>
+      </v-sheet>
 
       <v-dialog v-model="showFormats" max-width="520">
         <v-card>
-          <v-card-title>Supported File Formats</v-card-title>
+          <v-card-title>支持的文件格式</v-card-title>
           <v-card-text>
-            <div class="text-body-2 font-weight-bold mb-2">Images</div>
-            <div class="d-flex flex-wrap ga-2 mb-5">
+            <v-sheet class="text-body-medium font-weight-bold mb-2">照片</v-sheet>
+            <v-sheet class="d-flex flex-wrap ga-2 mb-5">
               <v-chip v-for="extension in IMAGE_EXTENSIONS" :key="extension" size="small" variant="tonal">
                 .{{ extension }}
               </v-chip>
-            </div>
+            </v-sheet>
 
-            <div class="text-body-2 font-weight-bold mb-2">Videos</div>
-            <div class="d-flex flex-wrap ga-2">
+            <v-sheet class="text-body-medium font-weight-bold mb-2">视频</v-sheet>
+            <v-sheet class="d-flex flex-wrap ga-2">
               <v-chip v-for="extension in VIDEO_EXTENSIONS" :key="extension" size="small" variant="tonal">
                 .{{ extension }}
               </v-chip>
-            </div>
+            </v-sheet>
           </v-card-text>
           <v-card-actions>
             <v-spacer />
-            <v-btn color="primary" variant="text" @click="showFormats = false">Close</v-btn>
+            <v-btn color="primary" variant="text" @click="showFormats = false">关闭</v-btn>
           </v-card-actions>
         </v-card>
       </v-dialog>
     </template>
   </PageTemplate>
 </template>
-
-<style scoped>
-.upload-page {
-  min-height: 0;
-}
-</style>

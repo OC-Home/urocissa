@@ -319,8 +319,8 @@ export async function deleteLimitRation(): Promise<void> {
   })
 }
 
-// Theme persistence: store string 'dark' or 'light'
-export async function storeTheme(value: 'dark' | 'light'): Promise<void> {
+// The system option follows changes in the OS color scheme.
+export async function storeTheme(value: 'dark' | 'light' | 'system'): Promise<void> {
   const db = await openSettingsDB()
   if (!db) {
     console.error('Failed to open database for storing theme')
@@ -343,21 +343,21 @@ export async function storeTheme(value: 'dark' | 'light'): Promise<void> {
   })
 }
 
-export async function getTheme(): Promise<'dark' | 'light' | null> {
+export async function getTheme(): Promise<'dark' | 'light' | 'system' | null> {
   const db = await openSettingsDB()
   if (!db) {
     console.error('Failed to open database for retrieving theme')
     return null
   }
 
-  return new Promise<'dark' | 'light' | null>((resolve) => {
+  return new Promise<'dark' | 'light' | 'system' | null>((resolve) => {
     const transaction = db.transaction(SETTINGS_STORE_NAME, 'readonly')
     const store = transaction.objectStore(SETTINGS_STORE_NAME)
     const request = store.get('theme')
 
     request.onsuccess = () => {
       const rawResult: unknown = request.result
-      if (rawResult === 'dark' || rawResult === 'light') {
+      if (rawResult === 'dark' || rawResult === 'light' || rawResult === 'system') {
         resolve(rawResult)
       } else {
         resolve(null)

@@ -177,6 +177,9 @@ async function processPrefetchChain(
 
   // Rows can render as soon as the snapshot and token exist.
   const prefetchStore = usePrefetchStore(isolationId)
+  prefetchStore.groupByDay =
+    sortOrder !== 'random' && isolationId === 'mainId' &&
+    route.meta.baseName !== 'share' && route.meta.baseName !== 'albums'
   prefetchStore.updateFetchRowTrigger = !prefetchStore.updateFetchRowTrigger
 
   // 3. Fetch dependent resources (Scrollbar, Tags, Albums) in the background.

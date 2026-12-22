@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 pub struct DisplayElement {
     pub display_width: u32,
     pub display_height: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timestamp: Option<i64>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -16,6 +18,8 @@ pub struct Row {
     pub end: usize,
     pub display_elements: Vec<DisplayElement>,
     pub row_index: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub previous_timestamp: Option<i64>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Encode, Decode)]
