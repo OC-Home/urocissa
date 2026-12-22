@@ -13,8 +13,9 @@ export async function editAlbums(
   selectionInput: SelectionInput,
   addAlbumsArray: string[],
   removeAlbumsArray: string[],
-  isolationId: IsolationId
-) {
+  isolationId: IsolationId,
+  requireMedia = false
+): Promise<boolean> {
   const prefetchStore = usePrefetchStore(isolationId)
   const timestamp = prefetchStore.timestamp
   const messageStore = useMessageStore('mainId')
@@ -23,7 +24,7 @@ export async function editAlbums(
 
   if (timestamp === null) {
     messageStore.error('图库数据尚未加载完成，无法编辑相册。')
-    return
+    return false
   }
 
   const succeeded = await tryWithMessageStore('mainId', async () => {
@@ -31,11 +32,12 @@ export async function editAlbums(
       selection,
       addAlbumsArray,
       removeAlbumsArray,
-      timestamp
+      timestamp,
+      ...(requireMedia ? { requireMedia } : {})
     })
 
     if (response.status === 200) {
-      messageStore.success('已更新相册。')
+      if (!requireMedia) messageStore.success('已更新相册。')
       return true
     } else {
       messageStore.error(`编辑相册失败（HTTP ${response.status}）。`)
@@ -43,7 +45,7 @@ export async function editAlbums(
     }
   })
 
-  if (succeeded !== true) return
+  if (succeeded !== true) return false
   for (const resourceId of selectedIds) {
     updateCachedResource(resourceId, (data) => {
       if (data.type === 'album') return
@@ -53,4 +55,5 @@ export async function editAlbums(
       data.albums = data.albums.filter((albumId) => !removeAlbumsArray.includes(albumId))
     })
   }
+  return true
 }

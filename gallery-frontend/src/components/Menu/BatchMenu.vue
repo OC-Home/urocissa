@@ -5,6 +5,10 @@
       <v-btn v-bind="MenuBtn" icon="mdi-dots-vertical" aria-label="批量操作"></v-btn>
     </template>
     <v-list>
+      <template v-if="showInvertSelection">
+        <v-list-item prepend-icon="mdi-select-inverse" title="反选" @click="collectionStore.invertSelection()" />
+        <v-divider />
+      </template>
       <!-- Conditional Set as Cover -->
       <ItemSetAsCover v-if="shouldShowSetAsCover" />
 
@@ -57,6 +61,8 @@ import ItemRestore from '@Menu/MenuItem/ItemRestore.vue'
 
 import { getIsolationIdByRoute } from '@utils/getter'
 import { shouldShowBatchEditAlbums } from './batchMenuVisibility'
+
+defineProps<{ showInvertSelection?: boolean }>()
 
 const route = useRoute()
 const isolationId = getIsolationIdByRoute(route)

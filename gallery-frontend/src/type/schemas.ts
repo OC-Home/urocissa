@@ -241,11 +241,13 @@ export const albumInfoSchema = z
   .object({
     albumId: z.string(),
     albumName: z.string().nullable(),
+    thumbhash: z.array(z.number()).nullable().optional(),
     shareList: z.record(z.string(), ShareSchema)
   })
   .transform((albumData) => ({
     albumId: albumData.albumId,
     albumName: albumData.albumName,
+    thumbhash: albumData.thumbhash,
     shareList: new Map(Object.entries(albumData.shareList)),
     displayName: albumData.albumName ?? '未命名相册'
   }))

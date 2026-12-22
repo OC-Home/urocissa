@@ -27,6 +27,8 @@ pub struct CreateAlbum {
     pub elements_index: Vec<u32>,
     #[serde(default)]
     pub selection: Option<SelectionDescriptor>,
+    #[serde(default)]
+    pub require_media: bool,
     pub timestamp: i64,
 }
 
@@ -37,7 +39,9 @@ pub async fn create_empty_album(
 ) -> AppResult<String> {
     let _ = auth?;
     let _ = read_only_mode?;
-    create_album(None, None).await.map(|id| id.to_string())
+    create_album(None, None, false)
+        .await
+        .map(|id| id.to_string())
 }
 
 #[post("/post/create_non_empty_album", data = "<create_album_data>")]
@@ -63,6 +67,7 @@ pub async fn create_non_empty_album(
             resolved.identity_epoch,
             resolved.selection_epoch,
         )),
+        data.require_media,
     )
     .await
     .map(|id| id.to_string())
@@ -71,6 +76,7 @@ pub async fn create_non_empty_album(
 async fn create_album(
     title: Option<String>,
     members: Option<(crate::public::db::tree::state::TargetSet, u64, u64)>,
+    require_media: bool,
 ) -> AppResult<ArrayString<64>> {
     let started = Instant::now();
     let album_id = generate_random_hash();
@@ -117,10 +123,17 @@ async fn create_album(
             "selection became stale before album publication",
         ));
     }
-    state.insert(&album_data);
     if let Some(DirtyOperation::Albums { targets, .. }) = &mut membership_operation {
         *targets = state.media_targets(targets);
+        if require_media && targets.is_empty() {
+            WRITE_BEHIND.release_reservation(reservation);
+            return Err(AppError::new(
+                ErrorKind::InvalidInput,
+                "Select photos or videos to add to albums",
+            ));
+        }
     }
+    state.insert(&album_data);
     let changed_at = next_mutation_timestamp();
     if let Some(DirtyOperation::Albums { targets, add, .. }) = &membership_operation {
         state.edit_album_memberships(targets.ordinals(), add, &BTreeSet::new(), changed_at);

@@ -21,6 +21,8 @@ import ProgressBar from '@/components/NavBar/ProgressBar.vue'
 import GallerySearchControl from '@/components/Search/GallerySearchControl.vue'
 import { createGallerySearchRouteUpdate } from '@/components/Search/gallerySearchRoute'
 import SavedSearchNameDialog from '@/components/SavedSearch/SavedSearchNameDialog.vue'
+import AlbumOrganizer from '@/components/Album/AlbumOrganizer.vue'
+import { describeGalleryFilters } from '@/components/Search/galleryFilterChips'
 import {
   canSaveSearch,
   getSavedSearchContext,
@@ -55,8 +57,25 @@ const pendingSavedSearch = shallowRef<{
   sortOrder: GallerySortOrder
 } | null>(null)
 const loading = shallowRef(false)
+const albumOrganizerOpen = shallowRef(false)
+const albumOrganizerSaving = shallowRef(false)
 const isUploadPage = computed(() => route.name === 'upload')
 const savedSearchContext = computed(() => getSavedSearchContext(route))
+const activeSearch = computed(() => typeof route.query.search === 'string' ? route.query.search : '')
+const filters = computed(() => describeGalleryFilters(activeSearch.value))
+const canOrganizeAlbums = computed(() =>
+  route.meta.level === 1 && savedSearchContext.value !== null &&
+  savedSearchContext.value !== 'albums' && savedSearchContext.value !== 'trashed' &&
+  configStore.config?.readOnlyMode !== true
+)
+const canSelectResults = computed(() =>
+  initializedStore.initialized && !prefetchStore.refreshing && !prefetchStore.loadFailed &&
+  prefetchStore.timestamp !== null && prefetchStore.dataLength > 0
+)
+const allResultsSelected = computed(() =>
+  prefetchStore.dataLength > 0 &&
+  collectionStore.selectedCount(prefetchStore.dataLength) === prefetchStore.dataLength
+)
 const currentSortOrder = computed(() => parseGallerySortOrder(route.query.sort))
 const canSaveCurrentSearch = computed(() =>
   canSaveSearch(savedSearchContext.value, searchQuery.value)
@@ -112,6 +131,19 @@ async function handleSearch(query: string): Promise<void> {
   await applySearchState({ query, sortOrder: currentSortOrder.value })
 }
 
+async function removeFilter(query: string): Promise<void> {
+  if (albumOrganizerSaving.value) return
+  albumOrganizerOpen.value = false
+  collectionStore.clearSelection()
+  await handleSearch(query)
+}
+
+function selectSearchResults(): void {
+  if (!canSelectResults.value || albumOrganizerSaving.value) return
+  collectionStore.editModeOn = true
+  collectionStore.selectAll()
+}
+
 async function handleAdvancedSearch(
   submission: GallerySearchSubmission
 ): Promise<void> {
@@ -162,9 +194,15 @@ watchEffect(() => {
 </script>
 
 <template>
+  <AlbumOrganizer
+    v-if="canOrganizeAlbums || albumOrganizerSaving"
+    v-model="albumOrganizerOpen"
+    v-model:saving="albumOrganizerSaving"
+    :ready="canOrganizeAlbums && canSelectResults"
+    :media-only="filters.mediaOnly || savedSearchContext === 'videos'"
+  />
   <v-sheet class="flex-shrink-0">
-    <EditBar v-if="collectionStore.editModeOn" />
-    <template v-else>
+    <template v-if="!collectionStore.editModeOn">
       <v-toolbar color="surface" :height="smAndDown ? 54 : 76" class="px-3 px-md-6">
         <GalleryBrand v-if="smAndDown" />
         <v-sheet v-else-if="!savedSearchContext" tag="h1" class="ma-0 text-headline-small font-weight-bold">{{ title }}</v-sheet>
@@ -236,13 +274,53 @@ watchEffect(() => {
             <v-list rounded="lg" slim>
               <v-list-item
                 prepend-icon="mdi-check-circle-outline" title="选择项目"
-                :disabled="!initializedStore.initialized || prefetchStore.refreshing || !prefetchStore.dataLength" @click="collectionStore.editModeOn = true" />
+                :disabled="!canSelectResults" @click="collectionStore.editModeOn = true" />
               <v-list-item prepend-icon="mdi-cog-outline" title="显示设置" to="/setting" />
             </v-list>
           </v-menu>
         </template>
       </v-toolbar>
     </template>
+    <v-sheet
+      v-if="canOrganizeAlbums && filters.chips.length > 0"
+      class="d-flex flex-wrap align-center ga-2 px-3 px-md-6 pb-2"
+      :class="{ 'pt-2': collectionStore.editModeOn }"
+      aria-label="当前筛选"
+    >
+      <v-chip
+        v-for="(chip, index) in filters.chips"
+        :key="`${activeSearch}-${index}`"
+        :title="chip.label"
+        :close-label="`移除筛选：${chip.label}`"
+        :disabled="albumOrganizerSaving"
+        color="primary"
+        variant="tonal"
+        size="small"
+        closable
+        class="filter-chip"
+        @click:close="removeFilter(chip.remainingQuery)"
+      >
+        {{ chip.label }}
+      </v-chip>
+      <v-btn
+        v-if="prefetchStore.dataLength > 0"
+        variant="outlined"
+        color="primary"
+        rounded="lg"
+        size="small"
+        :disabled="!canSelectResults || allResultsSelected || albumOrganizerSaving"
+        @click="selectSearchResults"
+      >
+        {{ allResultsSelected ? '已全选' : '全选' }} {{ prefetchStore.dataLength.toLocaleString() }} 项
+      </v-btn>
+    </v-sheet>
+    <EditBar
+      v-if="collectionStore.editModeOn"
+      :show-album-organizer="canOrganizeAlbums"
+      :album-organizer-disabled="!canSelectResults || albumOrganizerSaving"
+      :album-organizer-open="albumOrganizerOpen"
+      @organize="albumOrganizerOpen = true"
+    />
     <ProgressBar isolation-id="mainId" />
   </v-sheet>
 
@@ -256,3 +334,15 @@ watchEffect(() => {
     @submit="saveSearch"
   />
 </template>
+
+<style scoped>
+.filter-chip {
+  max-inline-size: min(100%, 20rem);
+}
+
+.filter-chip :deep(.v-chip__content) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+</style>

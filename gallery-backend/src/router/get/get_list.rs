@@ -38,6 +38,7 @@ pub async fn get_search_facets(
 pub struct AlbumInfo {
     pub album_id: String,
     pub album_name: Option<String>,
+    pub thumbhash: Option<Vec<u8>>,
     pub share_list: HashMap<ArrayString<64>, Share>,
 }
 
@@ -52,6 +53,7 @@ pub async fn get_albums(auth: GuardResult<GuardAuth>) -> AppResult<Json<Vec<Albu
             .map(|album| AlbumInfo {
                 album_id: album.object.id.to_string(),
                 album_name: album.metadata.title,
+                thumbhash: album.object.thumbhash,
                 share_list: album.metadata.share_list,
             })
             .collect();

@@ -8,6 +8,7 @@ const serverMessages = new Map([
   ['Invalid item ID', '无效的媒体 ID。'],
   ['Item not found', '找不到该媒体。'],
   ['album not found', '找不到该相册。'],
+  ['Select photos or videos to add to albums', '请选择要添加到相册的照片或视频。'],
   ['Saved search not found', '找不到这条已保存的搜索。'],
   ['Saved search order does not match the current list', '已保存的搜索列表已更改，请刷新后重新排序。'],
   ['A saved search with this name already exists', '此名称已被使用。'],

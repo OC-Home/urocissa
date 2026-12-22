@@ -6,21 +6,25 @@ import { usePrefetchStore } from '@/store/prefetchStore'
 import { tryWithMessageStore } from './try_catch'
 import type { SelectionInput } from '@/type/selection'
 import { normalizeSelection } from '@/type/selection'
-import { updateCachedResource } from './routeResourceCache'
+import { selectedCachedResourceIds, updateCachedResource } from './routeResourceCache'
 import { useDataStore } from '@/store/dataStore'
 
 export async function createNonEmptyAlbum(
   elementsIndex: SelectionInput,
-  isolationId: IsolationId
+  isolationId: IsolationId,
+  title: string | null = null
 ): Promise<string | undefined> {
   const albumStore = useAlbumStore('mainId')
   const prefetchStore = usePrefetchStore(isolationId)
+  const selection = normalizeSelection(elementsIndex)
+  const selectedIds = selectedCachedResourceIds(isolationId, selection)
 
   return await tryWithMessageStore('mainId', async () => {
     const createNonEmptyAlbumData = {
-      title: null,
-      selection: normalizeSelection(elementsIndex),
-      timestamp: prefetchStore.timestamp
+      title,
+      selection,
+      timestamp: prefetchStore.timestamp,
+      ...(title !== null ? { requireMedia: true } : {})
     }
 
     const response = await axios.post<string>(
@@ -34,9 +38,14 @@ export async function createNonEmptyAlbum(
     )
 
     const messageStore = useMessageStore('mainId')
-    messageStore.success('已创建相册。')
+    messageStore.success(title === null ? '已创建相册。' : `已创建「${title}」并添加所选媒体。`)
 
     const newAlbumId = response.data
+    for (const resourceId of selectedIds) {
+      updateCachedResource(resourceId, (data) => {
+        if (data.type !== 'album' && !data.albums.includes(newAlbumId)) data.albums.push(newAlbumId)
+      })
+    }
     await albumStore.refreshAlbums()
     return newAlbumId
   })

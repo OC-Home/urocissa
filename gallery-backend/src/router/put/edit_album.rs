@@ -24,6 +24,8 @@ pub struct EditAlbumsData {
     index_array: Vec<u32>,
     #[serde(default)]
     selection: Option<SelectionDescriptor>,
+    #[serde(default)]
+    require_media: bool,
     add_albums_array: Vec<ArrayString<64>>,
     remove_albums_array: Vec<ArrayString<64>>,
     timestamp: i64,
@@ -114,6 +116,13 @@ pub async fn edit_album(
         ));
     }
     let targets = state.media_targets(&targets);
+    if data.require_media && targets.is_empty() {
+        WRITE_BEHIND.release_reservation(reservation);
+        return Err(AppError::new(
+            ErrorKind::InvalidInput,
+            "Select photos or videos to add to albums",
+        ));
+    }
     if let Some(missing) = add
         .iter()
         .find(|album_id| !state.albums.contains_key(*album_id))
