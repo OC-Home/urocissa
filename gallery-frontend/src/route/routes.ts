@@ -45,6 +45,29 @@ const simpleRoutes: RouteRecordRaw[] = [
       getChildPage: () => ({ name: 'account', params: {}, query: {} })
     }
   },
+  {
+    path: '/android/:code(\\d+)?',
+    name: 'androidDownload',
+    component: () => import('@/components/Android/AndroidDownloads.vue'),
+    meta: {
+      level: 1,
+      baseName: 'androidDownload',
+      publicAndroid: true,
+      getParentPage: () => ({ name: 'login', params: {}, query: {} }),
+      getChildPage: () => ({ name: 'androidDownload', params: {}, query: {} })
+    }
+  },
+  {
+    path: '/account/android-releases',
+    name: 'androidReleases',
+    component: () => import('@/components/Android/AndroidReleaseAdmin.vue'),
+    meta: {
+      level: 1,
+      baseName: 'androidReleases',
+      getParentPage: () => ({ name: 'account', params: {}, query: {} }),
+      getChildPage: () => ({ name: 'androidReleases', params: {}, query: {} })
+    }
+  },
   shareRoute,
   configRoute,
   {
@@ -68,6 +91,7 @@ const router = createRouter({
 })
 
 router.beforeEach(async to => {
+  if (to.meta.publicAndroid === true) return true
   if (!session.value) await checkSession()
   if (!session.value && to.name !== 'login') return { name: 'login', replace: true }
   if (session.value && to.name === 'login') return { name: 'home', replace: true }
@@ -97,6 +121,8 @@ router.afterEach((to) => {
     links: '分享链接',
     login: '登录',
     account: '账号管理',
+    androidDownload: 'Android 下载',
+    androidReleases: 'Android 版本管理',
     share: '分享',
     config: '设置',
     upload: '上传'

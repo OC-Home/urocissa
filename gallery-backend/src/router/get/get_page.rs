@@ -222,6 +222,21 @@ pub async fn config() -> AppResult<FrontendResponse> {
     serve_file("index.html").await
 }
 
+#[get("/android")]
+pub async fn android() -> AppResult<FrontendResponse> {
+    serve_file("index.html").await
+}
+
+#[get("/android/<_version>")]
+pub async fn android_version(_version: u32) -> AppResult<FrontendResponse> {
+    serve_file("index.html").await
+}
+
+#[get("/account/android-releases")]
+pub async fn android_release_management() -> AppResult<FrontendResponse> {
+    serve_file("index.html").await
+}
+
 #[get("/account")]
 pub async fn account() -> AppResult<FrontendResponse> {
     serve_file("index.html").await

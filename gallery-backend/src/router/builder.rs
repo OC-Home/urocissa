@@ -116,6 +116,7 @@ mod test_extract_limit {
 pub fn build_rocket(accounts: crate::storage::accounts::Accounts) -> rocket::Rocket<rocket::Build> {
     let app_config = load_config();
     build_rocket_with_config(app_config, accounts)
+        .attach(super::android_releases::loopback_listener())
 }
 
 /// Build Rocket instance with injected configuration
@@ -140,6 +141,9 @@ pub fn build_rocket_with_config(
     let base_app = rocket::custom(rocket_config)
         .manage(app_config)
         .manage(accounts)
+        .manage(std::sync::Arc::new(
+            super::android_releases::AndroidReleases::default(),
+        ))
         .manage(super::uploads::UploadSlots::default())
         .manage(super::mobile::Staging::default())
         .attach(super::mobile::staging_cleanup())
@@ -155,6 +159,7 @@ pub fn build_rocket_with_config(
         .mount("/", generate_fairing_routes())
         .mount("/", super::location::routes())
         .mount("/", super::uploads::routes())
+        .mount("/", super::android_releases::routes())
         .mount("/", super::mobile::routes())
         .mount("/", super::performance::generate_performance_routes())
 }

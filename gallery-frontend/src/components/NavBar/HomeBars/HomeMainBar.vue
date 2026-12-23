@@ -60,6 +60,7 @@ const loading = shallowRef(false)
 const albumOrganizerOpen = shallowRef(false)
 const albumOrganizerSaving = shallowRef(false)
 const isUploadPage = computed(() => route.name === 'upload')
+const isAccountPage = computed(() => route.name === 'account' || route.name === 'androidReleases')
 const savedSearchContext = computed(() => getSavedSearchContext(route))
 const activeSearch = computed(() => typeof route.query.search === 'string' ? route.query.search : '')
 const filters = computed(() => describeGalleryFilters(activeSearch.value))
@@ -91,6 +92,7 @@ const existingSavedSearchNames = computed(() =>
 
 const title = computed(() => {
   if (route.meta.baseName === 'account') return '账号管理'
+  if (route.meta.baseName === 'androidReleases') return 'Android 版本管理'
   const page = galleryNavigation.find(item => item.name === route.meta.baseName)
   return page?.title ?? (isUploadPage.value ? '上传' : '设置')
 })
@@ -222,7 +224,7 @@ watchEffect(() => {
           @sort="handleSort"
           @save="openSaveSearchDialog"
         />
-        <AddPhotosMenu v-if="!isUploadPage && route.name !== 'account'" />
+        <AddPhotosMenu v-if="!isUploadPage && !isAccountPage" />
         <v-btn
           v-if="!smAndDown"
           class="ms-4"
@@ -230,7 +232,7 @@ watchEffect(() => {
           :aria-label="vuetifyTheme.current.value.dark ? '切换到浅色' : '切换到深色'"
           @click="constStore.toggleTheme(vuetifyTheme)"
         />
-        <AccountMenu v-if="!smAndDown || route.name === 'account'" />
+        <AccountMenu v-if="!smAndDown || isAccountPage" />
       </v-toolbar>
 
       <v-divider v-if="smAndDown" class="mx-3" />

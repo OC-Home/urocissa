@@ -57,6 +57,7 @@ fn page(path: &str) -> bool {
         path,
         "/" | "/account"
             | "/account/admins"
+            | "/account/android-releases"
             | "/setting"
             | "/map"
             | "/config"
@@ -86,7 +87,8 @@ pub fn gate() -> AdHoc {
             let path = req.uri().path().as_str();
             let read = matches!(req.method(), Method::Get | Method::Head);
             if read
-                && (path.starts_with("/assets/")
+                && (crate::router::android_releases::is_public_path(path)
+                    || path.starts_with("/assets/")
                     || matches!(
                         path,
                         "/favicon.ico" | "/serviceWorker.js" | "/registerSW.js"

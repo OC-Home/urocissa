@@ -220,6 +220,21 @@ The legacy `run_urocissa_docker.sh` launcher uses the published Docker Hub image
 and separate storage under `gallery-backend/`. Use the Make targets above for a
 locally built image.
 
+## Android APK releases
+
+Visitors can download published APKs at `/android`. Administrators can upload and publish them from the account menu under **Android 版本管理**.
+
+On the machine running the backend, a build script can upload a draft directly to the IPv4 loopback listener without a login. For Docker, run the request inside the backend container. Use the APK's build version name and version code.
+
+```sh
+curl --fail-with-body \
+  -H 'Content-Type: application/vnd.android.package-archive' \
+  --data-binary '@app-release.apk' \
+  'http://127.0.0.1:5674/api/android/releases?code=42&name=1.4.0'
+```
+
+The local listener only accepts APK uploads. Publish drafts through the administrator page. Set `UROCISSA_LOCAL_APK_UPLOAD_PORT` on the backend to change the local port, or set it to `0` to disable this listener.
+
 ## Build from Source (Without Using Docker)
 
 ### Local development with Make

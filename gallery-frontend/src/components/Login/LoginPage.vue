@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import axios from 'axios'
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useDisplay } from 'vuetify'
 import { useRouter } from 'vue-router'
 import { accountError, login, setupRequired } from '@/store/session'
 import GalleryBrand from '@/components/Page/PageLayout/GalleryBrand.vue'
+import { androidApkUrl, readAndroidReleases } from '@/api/androidReleases'
 import PasswordField from '@/components/Account/PasswordField.vue'
 import magpie from './magpie.png'
 
@@ -14,6 +15,15 @@ const username = ref('')
 const password = ref('')
 const error = ref('')
 const loading = ref(false)
+const apkAvailable = ref(false)
+
+onMounted(async () => {
+  try {
+    apkAvailable.value = (await readAndroidReleases()).length > 0
+  } catch {
+    apkAvailable.value = false
+  }
+})
 
 async function submit() {
   if (!username.value.trim() || !password.value || loading.value) return
@@ -64,6 +74,14 @@ async function submit() {
             登录后 7 天内有效
           </v-sheet>
         </v-form>
+        <v-sheet class="d-flex flex-wrap justify-center ga-2 mt-5">
+          <v-btn v-if="apkAvailable" :href="androidApkUrl('latest')" prepend-icon="mdi-download" variant="outlined" rounded="lg">
+            下载 APK
+          </v-btn>
+          <v-btn to="/android" prepend-icon="mdi-android" variant="text" rounded="lg">
+            {{ apkAvailable ? '版本详情' : 'Android 下载' }}
+          </v-btn>
+        </v-sheet>
       </v-sheet>
     </v-col>
   </v-row>

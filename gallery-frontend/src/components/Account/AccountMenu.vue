@@ -16,6 +16,8 @@ import { session, logout } from '@/store/session'
       <v-divider class="my-1" />
       <v-list-item title="我的账号" prepend-icon="mdi-account-outline" to="/account" />
       <v-list-item title="管理员列表" prepend-icon="mdi-account-group-outline" to="/account/admins" />
+      <v-list-item title="Android 版本管理" prepend-icon="mdi-package-variant-closed" to="/account/android-releases" />
+      <v-list-item title="Android 下载" prepend-icon="mdi-android" to="/android" />
       <v-divider class="my-1" />
       <v-list-item title="退出登录" prepend-icon="mdi-logout" class="text-error" @click="logout" />
     </v-list>

@@ -41,6 +41,10 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      '^/api/(admin/)?android/': {
+        target: 'http://127.0.0.1:5673',
+        changeOrigin: false
+      },
       '/json': {
         target: 'http://127.0.0.1:5673',
         changeOrigin: false
