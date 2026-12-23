@@ -94,7 +94,8 @@ pub fn gate() -> AdHoc {
             {
                 return;
             }
-            let login = path == "/post/authenticate" && req.method() == Method::Post;
+            let login = matches!(path, "/post/authenticate" | "/mobile/device/session")
+                && req.method() == Method::Post;
             let actor = identity(req);
             if read && path == "/login" {
                 if actor.is_some() {

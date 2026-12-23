@@ -27,7 +27,12 @@ pub fn routes() -> Vec<rocket::Route> {
         admins,
         create,
         reset,
-        status
+        status,
+        enroll_device,
+        renew_device,
+        revoke_device,
+        device_profile,
+        rename_device
     ]
 }
 
@@ -133,14 +138,7 @@ pub async fn authenticate(
             status
         }
     })?;
-    cookies.add(
-        Cookie::build((COOKIE, token))
-            .http_only(true)
-            .secure(client.secure)
-            .path("/")
-            .same_site(SameSite::Lax)
-            .max_age(rocket::time::Duration::seconds(LIFETIME)),
-    );
+    set_session_cookie(cookies, token, client.secure);
     cookies.remove(Cookie::build("jwt").path("/"));
     Ok(Status::NoContent)
 }
@@ -309,4 +307,111 @@ async fn status(
     })
     .await
     .map(Json)
+}
+
+fn set_session_cookie(cookies: &CookieJar<'_>, token: String, secure: bool) {
+    cookies.add(
+        Cookie::build((COOKIE, token))
+            .http_only(true)
+            .secure(secure)
+            .path("/")
+            .same_site(SameSite::Lax)
+            .max_age(rocket::time::Duration::seconds(LIFETIME)),
+    );
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EnrollDevice {
+    current_password: String,
+    device: crate::storage::accounts::devices::Device,
+}
+
+#[post("/mobile/device", format = "json", data = "<form>")]
+async fn enroll_device(
+    actor: Identity,
+    db: &State<Accounts>,
+    form: Json<EnrollDevice>,
+) -> Api<Json<crate::storage::accounts::devices::DeviceCredential>> {
+    limit("device", &actor.profile.id)?;
+    let request = form.into_inner();
+    blocking(db, move |db| {
+        db.enroll_device(
+            &actor,
+            &request.current_password,
+            request.device,
+            Utc::now().timestamp(),
+        )
+    })
+    .await
+    .map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RenewDevice {
+    owner: String,
+    installation_id: uuid::Uuid,
+    credential: String,
+}
+
+#[post("/mobile/device/session", format = "json", data = "<form>")]
+async fn renew_device(
+    db: &State<Accounts>,
+    client: Client,
+    cookies: &CookieJar<'_>,
+    form: Json<RenewDevice>,
+) -> Api<Status> {
+    let request = form.into_inner();
+    limit(&client.source, &request.owner)?;
+    let token = blocking(db, move |db| {
+        db.renew_device(
+            &request.owner,
+            request.installation_id,
+            &request.credential,
+            Utc::now().timestamp(),
+        )
+    })
+    .await
+    .map_err(|status| {
+        if status == Status::Forbidden {
+            Status::Unauthorized
+        } else {
+            status
+        }
+    })?;
+    set_session_cookie(cookies, token, client.secure);
+    Ok(Status::NoContent)
+}
+
+#[delete("/mobile/device/<id>")]
+fn revoke_device(actor: Identity, id: &str, db: &State<Accounts>) -> Api<Status> {
+    let id = uuid::Uuid::parse_str(id).map_err(|_| Status::BadRequest)?;
+    db.revoke_device(&actor, id).map_err(map_error)?;
+    Ok(Status::NoContent)
+}
+
+#[get("/mobile/device")]
+fn device_profile(
+    actor: Identity,
+    db: &State<Accounts>,
+) -> Api<Json<crate::storage::accounts::devices::DeviceProfile>> {
+    db.device_profile(&actor).map(Json).map_err(map_error)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RenameDevice {
+    name: String,
+}
+
+#[put("/mobile/device", format = "json", data = "<form>")]
+fn rename_device(
+    actor: Identity,
+    db: &State<Accounts>,
+    form: Json<RenameDevice>,
+) -> Api<Json<crate::storage::accounts::devices::DeviceProfile>> {
+    db.rename_device(&actor, &form.name)
+        .map(Json)
+        .map_err(map_error)
 }

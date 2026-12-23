@@ -12,6 +12,18 @@ const FILES: Strings = TableDefinition::new("upload_files");
 
 pub const DEFAULT_CONCURRENCY: u8 = 3;
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResumeUpload {
+    pub offset: u64,
+    pub updated_at: i64,
+    pub device_id: Uuid,
+    pub source_revision: String,
+    pub media_id: Option<String>,
+    pub duplicate: bool,
+    pub cancelled: bool,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UploadFile {
@@ -22,6 +34,8 @@ pub struct UploadFile {
     pub completed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<ResumeUpload>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -108,6 +122,28 @@ impl Accounts {
     }
 
     pub fn create_upload_task(&self, owner: &str, request: NewUploadTask) -> AppResult<UploadTask> {
+        self.create_upload(owner, request, false)
+    }
+
+    pub fn create_resumable_upload(
+        &self,
+        owner: &str,
+        request: NewUploadTask,
+    ) -> AppResult<UploadTask> {
+        self.create_upload(owner, request, true)
+    }
+
+    fn create_upload(
+        &self,
+        owner: &str,
+        mut request: NewUploadTask,
+        resumable: bool,
+    ) -> AppResult<UploadTask> {
+        if !resumable {
+            for file in &mut request.files {
+                file.resume = None;
+            }
+        }
         if request.files.is_empty()
             || request
                 .files
@@ -123,7 +159,56 @@ impl Accounts {
         let tx = self.db.begin_write().or_raise(db_error)?;
         let mut tasks = tx.open_table(TASKS).or_raise(db_error)?;
         if let Some(saved) = tasks.get(key.as_str()).or_raise(db_error)? {
-            return serde_json::from_str(saved.value()).or_raise(db_error);
+            let task: UploadTask = serde_json::from_str(saved.value()).or_raise(db_error)?;
+            if resumable {
+                let files = tx.open_table(FILES).or_raise(db_error)?;
+                let saved = read_file(&files, &file_key(&key, 0))?;
+                let requested = &request.files[0];
+                let same_source = saved
+                    .resume
+                    .as_ref()
+                    .zip(requested.resume.as_ref())
+                    .is_some_and(|(a, b)| {
+                        a.device_id == b.device_id && a.source_revision == b.source_revision
+                    });
+                if !same_source
+                    || task.album_ids != request.album_ids
+                    || saved.size != requested.size
+                    || saved.name != requested.name
+                    || saved.last_modified != requested.last_modified
+                {
+                    return Err(AppError::new(
+                        ErrorKind::Conflict,
+                        "Upload session is for another source",
+                    ));
+                }
+            }
+            return Ok(task);
+        }
+        if resumable {
+            let files = tx.open_table(FILES).or_raise(db_error)?;
+            let prefix = format!("{owner}/");
+            let (first, end) = prefix_bounds(&prefix);
+            let now = Utc::now().timestamp();
+            let mut reserved = 0u64;
+            for entry in files.range(first..end.as_str()).or_raise(db_error)? {
+                let (_, value) = entry.or_raise(db_error)?;
+                let file: UploadFile = serde_json::from_str(value.value()).or_raise(db_error)?;
+                if file.resume.is_some_and(|state| {
+                    !state.cancelled
+                        && state.media_id.is_none()
+                        && state.updated_at + 7 * 86400 > now
+                }) {
+                    reserved = reserved.saturating_add(file.size);
+                }
+            }
+            if reserved.saturating_add(request.files[0].size) > 50 * 1024 * 1024 * 1024 {
+                return Err(AppError::new(
+                    ErrorKind::Conflict,
+                    "Account upload staging capacity reached",
+                )
+                .temporary());
+            }
         }
         let task = UploadTask {
             id: request.id,
@@ -222,6 +307,47 @@ impl Accounts {
         Ok(task)
     }
 
+    pub fn update_resume(
+        &self,
+        owner: &str,
+        id: Uuid,
+        index: usize,
+        resume: ResumeUpload,
+    ) -> AppResult<()> {
+        let task_key = format!("{owner}/{id}");
+        let key = file_key(&task_key, index);
+        let tx = self.db.begin_write().or_raise(db_error)?;
+        let mut tasks = tx.open_table(TASKS).or_raise(db_error)?;
+        let mut task = read_task(&tasks, &task_key)?;
+        let mut files = tx.open_table(FILES).or_raise(db_error)?;
+        let mut file = read_file(&files, &key)?;
+        if file.completed {
+            return Ok(());
+        }
+        file.completed = resume.media_id.is_some();
+        if file.completed {
+            task.completed += 1;
+            task.failed -= usize::from(file.error.take().is_some());
+        }
+        file.resume = Some(resume);
+        files
+            .insert(
+                key.as_str(),
+                serde_json::to_string(&file).or_raise(db_error)?.as_str(),
+            )
+            .or_raise(db_error)?;
+        tasks
+            .insert(
+                task_key.as_str(),
+                serde_json::to_string(&task).or_raise(db_error)?.as_str(),
+            )
+            .or_raise(db_error)?;
+        drop(files);
+        drop(tasks);
+        tx.commit().or_raise(db_error)?;
+        Ok(())
+    }
+
     pub fn record_upload_result(
         &self,
         owner: &str,
@@ -299,6 +425,7 @@ mod tests {
                 last_modified: 100,
                 completed: false,
                 error: None,
+                resume: None,
             })
             .collect();
         account

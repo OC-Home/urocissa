@@ -32,14 +32,27 @@ pub struct CreateAlbum {
     pub timestamp: i64,
 }
 
-#[post("/post/create_empty_album")]
+#[post("/post/create_empty_album?<title>")]
 pub async fn create_empty_album(
     auth: GuardResult<GuardAuth>,
     read_only_mode: GuardResult<GuardReadOnlyMode>,
+    title: Option<String>,
 ) -> AppResult<String> {
     let _ = auth?;
     let _ = read_only_mode?;
-    create_album(None, None, false)
+    let title = title
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty());
+    if title
+        .as_ref()
+        .is_some_and(|name| name.chars().count() > 64 || name.chars().any(char::is_control))
+    {
+        return Err(AppError::new(
+            ErrorKind::InvalidInput,
+            "Invalid album title",
+        ));
+    }
+    create_album(title, None, false)
         .await
         .map(|id| id.to_string())
 }

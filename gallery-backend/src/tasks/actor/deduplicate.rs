@@ -72,10 +72,12 @@ fn deduplicate_task(task: &DeduplicateTask) -> Result<Option<AbstractData>> {
         }
         let publisher = ArtifactPublisher::new(format!("deduplicate-{}", Uuid::new_v4()));
         publish_media_mutation(slot_ref, task.hash, publisher, move |latest| {
-            latest
+            let aliases = latest
                 .alias_mut()
-                .ok_or_else(|| anyhow::anyhow!("duplicate target is not media"))?
-                .push(file_modify);
+                .ok_or_else(|| anyhow::anyhow!("duplicate target is not media"))?;
+            if !aliases.iter().any(|alias| alias.file == file_modify.file) {
+                aliases.push(file_modify);
+            }
             latest
                 .albums_mut()
                 .ok_or_else(|| anyhow::anyhow!("duplicate target is not media"))?

@@ -1,4 +1,5 @@
 //! Durable administrator identities. No access to the gallery or its write queue.
+pub mod devices;
 pub mod uploads;
 
 use anyhow::{Context, Result, ensure};
@@ -58,6 +59,8 @@ struct Session {
     version: u64,
     expires: i64,
     previous_login: Option<i64>,
+    #[serde(default)]
+    device_id: Option<Uuid>,
 }
 
 #[derive(Clone)]
@@ -66,6 +69,7 @@ pub struct Identity {
     pub expires: i64,
     pub previous_login: Option<i64>,
     pub csrf: String,
+    pub device_id: Option<Uuid>,
     key: String,
     version: u64,
 }
@@ -211,7 +215,8 @@ fn current(tx: &WriteTransaction, actor: &Identity) -> Result<Account> {
         account.profile.enabled
             && actor.version == account.version
             && actor.expires > Utc::now().timestamp()
-            && tx.open_table(SESSIONS)?.get(actor.key.as_str())?.is_some(),
+            && tx.open_table(SESSIONS)?.get(actor.key.as_str())?.is_some()
+            && devices::valid_device_in_write(tx, actor, Utc::now().timestamp())?,
         Rejection::Revoked
     );
     Ok(account)
@@ -242,6 +247,7 @@ impl Accounts {
         tx.open_table(NAMES)?;
         tx.open_table(SESSIONS)?;
         uploads::initialize(&tx)?;
+        devices::initialize(&tx)?;
         if empty && let Some(password) = legacy.filter(|s| !s.is_empty()) {
             insert_user(
                 &tx,
@@ -358,6 +364,7 @@ impl Accounts {
             version: user.version,
             expires: now + LIFETIME,
             previous_login: user.profile.last_login,
+            device_id: None,
         };
         user.profile.last_login = Some(now);
         tx.open_table(USERS)?
@@ -391,10 +398,22 @@ impl Accounts {
         if !user.profile.enabled || user.version != session.version {
             return Ok(None);
         }
+        if let Some(id) = session.device_id
+            && !devices::valid_device(
+                &tx.open_table(devices::DEVICES)?,
+                &session.id,
+                id,
+                session.version,
+                now,
+            )?
+        {
+            return Ok(None);
+        }
         Ok(Some(Identity {
             profile: user.profile,
             expires: session.expires,
             previous_login: session.previous_login,
+            device_id: session.device_id,
             csrf: blake3::hash(format!("csrf:{token}").as_bytes())
                 .to_hex()
                 .to_string(),

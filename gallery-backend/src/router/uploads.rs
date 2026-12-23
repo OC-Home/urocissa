@@ -13,23 +13,28 @@ use rocket::{Request, Route, State, http::Status, response::status};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 use uuid::Uuid;
 
 type FileSlot = (Uuid, usize);
 
-#[derive(Default)]
-pub struct UploadSlots(Mutex<HashMap<String, HashSet<FileSlot>>>);
+#[derive(Clone, Default)]
+pub struct UploadSlots(Arc<Mutex<HashMap<String, HashSet<FileSlot>>>>);
 
-struct Permit<'a> {
+pub(super) struct Permit<'a> {
     slots: &'a UploadSlots,
     owner: &'a str,
     file: FileSlot,
 }
 
 impl UploadSlots {
-    fn acquire<'a>(&'a self, owner: &'a str, file: FileSlot, limit: u8) -> Option<Permit<'a>> {
+    pub(super) fn acquire<'a>(
+        &'a self,
+        owner: &'a str,
+        file: FileSlot,
+        limit: u8,
+    ) -> Option<Permit<'a>> {
         let mut slots = self.0.lock().expect("upload slots poisoned");
         let active = slots.entry(owner.to_owned()).or_default();
         if active.len() >= usize::from(limit) || !active.insert(file) {
@@ -55,7 +60,7 @@ impl Drop for Permit<'_> {
     }
 }
 
-async fn db_call<T: Send + 'static>(
+pub(super) async fn db_call<T: Send + 'static>(
     accounts: &Accounts,
     work: impl FnOnce(Accounts) -> AppResult<T> + Send + 'static,
 ) -> AppResult<T> {
@@ -210,6 +215,9 @@ async fn upload<'r>(
     };
     let lookup = owner.clone();
     let (task, file) = db_call(accounts, move |db| db.get_upload_file(&lookup, id, index)).await?;
+    if file.resume.is_some() {
+        return Ok(UploadReply::conflict("Use the resumable upload endpoint"));
+    }
     if file.completed {
         return Ok(UploadReply::Done(()));
     }

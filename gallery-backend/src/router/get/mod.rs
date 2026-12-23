@@ -24,6 +24,8 @@ pub fn generate_get_routes() -> Vec<Route> {
         get_img::video_preview,
         get_img::compressed_file,
         get_img::imported_file,
+        get_img::imported_file_head,
+        get_img::video_preview_head,
         get_page::redirect_to_photo,
         get_page::login,
         get_page::redirect_to_login,

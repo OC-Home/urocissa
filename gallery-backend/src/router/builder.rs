@@ -141,6 +141,8 @@ pub fn build_rocket_with_config(
         .manage(app_config)
         .manage(accounts)
         .manage(super::uploads::UploadSlots::default())
+        .manage(super::mobile::Staging::default())
+        .attach(super::mobile::staging_cleanup())
         .attach(super::fairing::session::gate())
         .attach(cache_control_fairing());
 
@@ -153,6 +155,7 @@ pub fn build_rocket_with_config(
         .mount("/", generate_fairing_routes())
         .mount("/", super::location::routes())
         .mount("/", super::uploads::routes())
+        .mount("/", super::mobile::routes())
         .mount("/", super::performance::generate_performance_routes())
 }
 

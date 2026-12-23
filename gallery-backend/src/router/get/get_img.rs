@@ -110,9 +110,9 @@ pub async fn imported_file(
     let _ = hash_guard?;
     let root = get_data_path();
     let imported_file_path = root.join("object/imported").join(&file_path);
-    NamedFile::open(&imported_file_path)
+    mp4::Video::open_original(&imported_file_path)
         .await
-        .map(CompressedFileResponse::NamedFile)
+        .map(CompressedFileResponse::Video)
         .or_raise(|| {
             (
                 ErrorKind::IO,
@@ -122,4 +122,18 @@ pub async fn imported_file(
                 ),
             )
         })
+}
+
+#[head("/get/video-preview/<hash>")]
+pub async fn video_preview_head(auth: GuardAuth, hash: &str) -> AppResult<mp4::Video> {
+    video_preview(auth, hash).await
+}
+
+#[head("/object/private/imported/<file_path..>")]
+pub async fn imported_file_head(
+    auth: GuardResult<GuardShare>,
+    hash_guard: GuardResult<GuardHashOriginal>,
+    file_path: PathBuf,
+) -> AppResult<CompressedFileResponse> {
+    imported_file(auth, hash_guard, file_path).await
 }
