@@ -11,18 +11,19 @@ import StorageAndSync from './Config/StorageAndSync.vue'
 import FolderImport from './Config/FolderImport.vue'
 import AdvancedConfig from './Config/AdvancedConfig.vue'
 import ResourceManagement from './Config/ResourceManagement.vue'
+import LocationCache from './Config/LocationCache.vue'
 
 const route = useRoute()
 const router = useRouter()
 const configStore = useConfigStore('mainId')
 const initializedStore = useInitializedStore('mainId')
 const tab = computed(() => {
-  if (route.query.tab === 'server' || route.query.tab === 'resources') return route.query.tab
+  if (route.query.tab === 'server' || route.query.tab === 'resources' || route.query.tab === 'cache') return route.query.tab
   return 'display'
 })
 const server = computed(() => tab.value === 'server')
 function setTab(value: unknown) {
-  const query = value === 'server' || value === 'resources' ? { tab: value } : {}
+  const query = value === 'server' || value === 'resources' || value === 'cache' ? { tab: value } : {}
   void router.replace({ name: 'config', query })
 }
 
@@ -60,9 +61,11 @@ onBeforeUnmount(() => { initializedStore.initialized = false })
         <v-tab value="display" prepend-icon="mdi-palette-outline">显示设置</v-tab>
         <v-tab value="server" prepend-icon="mdi-server-outline">服务器配置</v-tab>
         <v-tab value="resources" prepend-icon="mdi-package-variant-closed">资源管理</v-tab>
+        <v-tab value="cache" prepend-icon="mdi-database-outline">下载缓存</v-tab>
       </v-tabs>
       <DisplaySettings v-show="tab === 'display'" />
       <ResourceManagement v-if="tab === 'resources'" />
+      <LocationCache v-if="tab === 'cache'" />
       <v-sheet v-show="server">
         <v-progress-linear v-if="loading" color="primary" indeterminate aria-label="正在加载服务器配置" />
         <v-row v-else-if="localSettings" density="comfortable">

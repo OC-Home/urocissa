@@ -49,6 +49,7 @@
           <ItemSize :database="abstractData" />
           <ItemPath v-if="showMetadata" :database="abstractData" />
           <ItemDate :database="abstractData" />
+          <ItemLocation v-if="!isShareMode" :hash="hash" />
           <ItemExif
             v-if="abstractData.exif.Make !== undefined || abstractData.exif.Model !== undefined"
             :database="abstractData"
@@ -106,6 +107,7 @@ import ItemExif from './ItemExif.vue'
 import ItemSize from './ItemSize.vue'
 import ItemPath from './ItemPath.vue'
 import ItemDate from './ItemDate.vue'
+import ItemLocation from './ItemLocation.vue'
 import ItemTag from './ItemTag.vue'
 import ItemAlbum from './ItemAlbum.vue'
 import ItemTitle from './ItemTitle.vue'

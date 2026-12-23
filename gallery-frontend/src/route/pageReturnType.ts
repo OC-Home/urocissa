@@ -44,4 +44,5 @@ type BaseName =
   | 'links'
   | 'config'
   | 'upload'
+  | 'locationMap'
 

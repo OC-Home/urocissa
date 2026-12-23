@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::process::artifact_publisher::ArtifactPublisher;
 use crate::process::location::{
     boundaries::BoundaryIndex,
+    catalog::save_locations,
     clusters::{LocatedMedia, LocationResults, cluster_locations},
     coordinates,
 };
@@ -112,7 +113,7 @@ enum JobKind {
 enum JobExecution {
     Reindex(MediaTaskPlan),
     Location {
-        boundaries: BoundaryIndex,
+        boundaries: Arc<BoundaryIndex>,
         identity_epoch: u64,
     },
 }
@@ -432,7 +433,7 @@ async fn run_job(job: Arc<ReindexJob>) {
             ..
         } => {
             let paths = paths.clone();
-            match tokio::task::spawn_blocking(move || BoundaryIndex::load(&paths)).await {
+            match tokio::task::spawn_blocking(move || BoundaryIndex::shared(&paths)).await {
                 Ok(Ok(boundaries)) => JobExecution::Location {
                     boundaries,
                     identity_epoch: *identity_epoch,
@@ -503,10 +504,26 @@ async fn run_job(job: Arc<ReindexJob>) {
     if let JobKind::Location { radius_meters, .. } = job.kind
         && !job.cancel_requested.load(Ordering::Acquire)
     {
-        results.clusters = WORKER_RAYON_POOL
-            .spawn_async(move || cluster_locations(located, radius_meters))
+        let worker_job = Arc::clone(&job);
+        let clustered = WORKER_RAYON_POOL
+            .spawn_async(move || {
+                let clusters = cluster_locations(&located, radius_meters);
+                if !worker_job.cancel_requested.load(Ordering::Acquire) {
+                    save_locations(&located, &clusters)?;
+                }
+                Ok::<_, anyhow::Error>(clusters)
+            })
             .await;
-        *job.location_results.lock().unwrap() = Some(Arc::new(results));
+        match clustered {
+            Ok(clusters) => {
+                results.clusters = clusters;
+                *job.location_results.lock().unwrap() = Some(Arc::new(results));
+            }
+            Err(error) => {
+                job.fail(format!("无法保存地点分析结果: {error:#}"));
+                return;
+            }
+        }
     }
     job.finish();
 }
@@ -625,6 +642,7 @@ fn locate_object(
                 .map_or(ReindexObjectOutcome::Unmatched, |place| {
                     ReindexObjectOutcome::Located(LocatedMedia {
                         slot,
+                        object_id,
                         place,
                         coordinates,
                     })

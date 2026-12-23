@@ -18,6 +18,7 @@ import { loginRoute } from './loginRoute'
 import { shareRoute } from './shareRoute'
 import { configRoute } from './configRoute'
 import { uploadRoute } from './uploadRoute'
+import { locationMapRoute } from './locationMapRoute'
 import {
   resetInitialMainLocateOverride,
   saveInitialMainLocateOverride
@@ -48,9 +49,10 @@ const simpleRoutes: RouteRecordRaw[] = [
   configRoute,
   {
     path: '/config',
-    redirect: to => ({ name: 'config', query: { tab: to.query.tab === 'resources' ? 'resources' : 'server' } })
+    redirect: to => ({ name: 'config', query: { tab: to.query.tab === 'resources' || to.query.tab === 'cache' ? to.query.tab : 'server' } })
   },
-  uploadRoute
+  uploadRoute,
+  locationMapRoute
 ]
 
 const galleryRoutes = (Object.keys(galleryFilters) as GalleryRoute[]).flatMap(createRoute)
@@ -89,6 +91,7 @@ router.afterEach((to) => {
     trashed: '回收站',
     albums: '相册',
     videos: '视频',
+    locationMap: '地图',
     album: '相册',
     tags: '标签',
     links: '分享链接',

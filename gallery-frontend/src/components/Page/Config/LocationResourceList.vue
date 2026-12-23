@@ -66,7 +66,7 @@ async function refresh() {
   }
 }
 
-async function submit(id: string, action: 'start' | 'pause') {
+async function submit(id: string, action: 'start' | 'pause' | 'install') {
   if (pending.value.has(id)) return
   pending.value = new Set([...pending.value, id])
   try {
@@ -100,6 +100,15 @@ onScopeDispose(() => {
 <template>
   <v-card flat border rounded="lg">
     <v-card-item title="行政边界资源" subtitle="按省份下载区县、乡镇和街道边界" />
+    <v-card-actions>
+      <v-btn
+        :to="{ name: 'config', query: { tab: 'cache' } }"
+        prepend-icon="mdi-folder-zip-outline"
+        text="查看下载缓存"
+        variant="text"
+        size="small"
+      />
+    </v-card-actions>
     <v-progress-linear v-if="loading" indeterminate color="primary" aria-label="正在加载资源" />
     <v-alert v-if="failed" type="error" variant="tonal" class="ma-4" text="获取资源状态失败，正在重试。" />
     <v-card-text v-if="choices.length > 0" class="d-flex flex-wrap align-center ga-3">
@@ -150,13 +159,13 @@ onScopeDispose(() => {
             />
             <v-btn
               v-else-if="resource.state === 'paused' || resource.state === 'failed'"
-              :text="resource.state === 'paused' ? '继续' : '重试'"
+              :text="resource.cacheBytes > 0 ? '重试安装' : resource.state === 'paused' ? '继续下载' : '重试'"
               size="small"
               variant="tonal"
               color="primary"
               :disabled="readOnly"
               :loading="pending.has(resource.id)"
-              @click="submit(resource.id, 'start')"
+              @click="submit(resource.id, resource.cacheBytes > 0 ? 'install' : 'start')"
             />
           </template>
           <v-progress-linear

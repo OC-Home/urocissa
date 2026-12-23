@@ -7,6 +7,7 @@ use super::{boundaries::Place, coordinates::Coordinates};
 #[derive(Debug)]
 pub struct LocatedMedia {
     pub slot: SlotRef,
+    pub object_id: arrayvec::ArrayString<64>,
     pub place: Place,
     pub coordinates: Coordinates,
 }
@@ -25,7 +26,7 @@ pub struct LocationResults {
     pub unmatched: usize,
 }
 
-pub fn cluster_locations(media: Vec<LocatedMedia>, radius_meters: u32) -> Vec<LocationCluster> {
+pub fn cluster_locations(media: &[LocatedMedia], radius_meters: u32) -> Vec<LocationCluster> {
     let mut places = BTreeMap::<_, Vec<_>>::new();
     for item in media {
         places.entry(item.place.key.clone()).or_default().push(item);
@@ -34,7 +35,7 @@ pub fn cluster_locations(media: Vec<LocatedMedia>, radius_meters: u32) -> Vec<Lo
     for items in places.into_values() {
         let mut buckets = BTreeMap::<usize, Vec<&LocatedMedia>>::new();
         if radius_meters == 0 {
-            buckets.insert(0, items.iter().collect());
+            buckets.insert(0, items);
         } else {
             let points = items
                 .iter()

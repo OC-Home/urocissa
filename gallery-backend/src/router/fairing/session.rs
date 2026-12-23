@@ -58,6 +58,7 @@ fn page(path: &str) -> bool {
         "/" | "/account"
             | "/account/admins"
             | "/setting"
+            | "/map"
             | "/config"
             | "/links"
             | "/tags"

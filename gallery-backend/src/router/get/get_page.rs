@@ -237,6 +237,11 @@ pub async fn setting() -> AppResult<FrontendResponse> {
     serve_file("index.html").await
 }
 
+#[get("/map")]
+pub async fn location_map_page() -> AppResult<FrontendResponse> {
+    serve_file("index.html").await
+}
+
 #[get("/favicon.ico")]
 pub async fn favicon() -> AppResult<FrontendResponse> {
     serve_file("favicon.ico").await

@@ -7,17 +7,19 @@ use anyhow::{Context, Result, anyhow};
 use bitcode::Buffer;
 use redb::{
     Database, Durability, ReadOnlyTable, ReadableDatabase, ReadableTable, ReadableTableMetadata,
-    Table, TableDefinition,
+    Table, TableDefinition, TableError, WriteTransaction,
 };
 
 use super::{
     cache::{CacheClass, database_builder},
     current::{RawRecordBytes, StoredRecord},
 };
+use crate::process::location::catalog::MediaLocation;
 use crate::public::structure::abstract_data::AbstractData;
 
 pub(crate) const RECORDS_TABLE: TableDefinition<&str, RawRecordBytes> =
     TableDefinition::new("records");
+const LOCATIONS: TableDefinition<&str, &[u8]> = TableDefinition::new("media_locations_v1");
 
 pub struct DataStore {
     db: Database,
@@ -59,6 +61,7 @@ impl RecordValue {
 
 pub struct RecordWriter<'txn> {
     table: Table<'txn, &'static str, RawRecordBytes>,
+    transaction: &'txn WriteTransaction,
     codec: Buffer,
     io_timing: RecordIoTiming,
 }
@@ -175,6 +178,7 @@ impl DataStore {
             .map_err(E::from)?;
         let mut writer = RecordWriter {
             table,
+            transaction: &txn,
             codec: Buffer::new(),
             io_timing: RecordIoTiming::default(),
         };
@@ -205,6 +209,7 @@ impl DataStore {
             .map_err(E::from)?;
         let mut writer = RecordWriter {
             table,
+            transaction: &txn,
             codec: Buffer::new(),
             io_timing: RecordIoTiming::default(),
         };
@@ -215,6 +220,53 @@ impl DataStore {
         txn.commit().map_err(anyhow::Error::from).map_err(E::from)?;
         timing.commit = commit_started.elapsed();
         Ok((result, timing))
+    }
+
+    pub fn save_locations<'a>(
+        &self,
+        locations: impl IntoIterator<Item = (&'a str, MediaLocation)>,
+    ) -> Result<()> {
+        let transaction = self.db.begin_write()?;
+        {
+            let records = transaction.open_table(RECORDS_TABLE)?;
+            let mut table = transaction.open_table(LOCATIONS)?;
+            let mut codec = Buffer::new();
+            for (id, location) in locations {
+                if records.get(id)?.is_some() {
+                    table.insert(id, codec.encode(&location))?;
+                }
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn visit_locations(&self, mut visit: impl FnMut(&str, MediaLocation)) -> Result<()> {
+        let transaction = self.db.begin_read()?;
+        let table = match transaction.open_table(LOCATIONS) {
+            Ok(table) => table,
+            Err(TableError::TableDoesNotExist(_)) => return Ok(()),
+            Err(error) => return Err(error.into()),
+        };
+        let mut codec = Buffer::new();
+        for row in table.iter()? {
+            let (id, value) = row?;
+            visit(id.value(), codec.decode(value.value())?);
+        }
+        Ok(())
+    }
+
+    pub fn media_location(&self, id: &str) -> Result<Option<MediaLocation>> {
+        let transaction = self.db.begin_read()?;
+        let table = match transaction.open_table(LOCATIONS) {
+            Ok(table) => table,
+            Err(TableError::TableDoesNotExist(_)) => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        table
+            .get(id)?
+            .map(|value| bitcode::decode(value.value()).map_err(Into::into))
+            .transpose()
     }
 
     /// Persist all preceding `Durability::None` migration commits.
@@ -436,7 +488,9 @@ impl RecordWriter<'_> {
     }
 
     pub fn remove(&mut self, key: &str) -> Result<()> {
-        self.table.remove(key)?;
+        if self.table.remove(key)?.is_some() {
+            self.transaction.open_table(LOCATIONS)?.remove(key)?;
+        }
         Ok(())
     }
 }

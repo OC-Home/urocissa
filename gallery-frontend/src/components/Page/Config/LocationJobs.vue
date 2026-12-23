@@ -54,7 +54,7 @@ onMounted(() => { void refresh() })
   <v-card flat border rounded="lg">
     <v-card-item
       title="媒体地点任务"
-      subtitle="读取图库中的照片和视频，在已下载区域内生成地点分组"
+      subtitle="读取图库中的照片和视频，生成地点分组并保存到地图"
     />
     <v-divider />
     <v-card-text>
@@ -118,7 +118,6 @@ onMounted(() => { void refresh() })
         <LocationJobPreview
           v-if="selectedJob === job.jobId"
           :job-id="job.jobId"
-          :read-only="readOnly"
         />
       </template>
     </v-card-text>

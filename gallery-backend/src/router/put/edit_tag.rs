@@ -71,15 +71,6 @@ pub struct TagEdit {
 }
 
 impl TagEdit {
-    pub fn add_to_media(targets: TargetSet, tag: String) -> Self {
-        Self {
-            targets,
-            add: BTreeSet::from([tag]),
-            remove: BTreeSet::new(),
-            require_untrashed: true,
-        }
-    }
-
     fn reservation_bytes(&self) -> usize {
         let operations = self
             .add

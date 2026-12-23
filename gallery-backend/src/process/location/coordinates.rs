@@ -6,7 +6,7 @@ use regex::Regex;
 use crate::operations::indexation::generate_exif::{generate_exif_for_video, read_exif};
 use crate::public::structure::abstract_data::AbstractData;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, bitcode::Encode, bitcode::Decode, serde::Serialize)]
 pub struct Coordinates {
     pub latitude: f64,
     pub longitude: f64,

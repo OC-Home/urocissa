@@ -4,13 +4,12 @@ use rocket::response::status::Custom;
 use rocket::serde::json::Json;
 use serde::{Deserialize, Serialize};
 
+use crate::process::location::catalog::{MapView, MediaLocation, map_view};
 use crate::process::location::resources::{self, ResourceStatus};
 use crate::public::db::tree::TREE;
-use crate::public::db::tree::state::TargetSet;
 use crate::public::error::{AppError, ErrorKind};
 use crate::router::fairing::guard_auth::GuardAuth;
 use crate::router::fairing::guard_read_only_mode::GuardReadOnlyMode;
-use crate::router::put::edit_tag::{TagEdit, edit_tag_sets};
 use crate::router::{AppResult, GuardResult};
 use crate::tasks::actor::reindex::{ReindexJobAccepted, enqueue_location_job, location_results};
 
@@ -20,10 +19,13 @@ pub fn routes() -> Vec<Route> {
     routes![
         resource_list,
         resource_start,
+        resource_install,
         resource_pause,
+        resource_clear_cache,
         location_start,
         location_preview,
-        location_apply
+        location_map,
+        media_location
     ]
 }
 
@@ -42,8 +44,22 @@ fn resource_start(
     let _ = auth?;
     let _ = read_only?;
     check_region(id)?;
-    let status =
-        resources::start(id).map_err(|error| AppError::from_err(ErrorKind::Conflict, error))?;
+    let status = resources::start(id, false)
+        .map_err(|error| AppError::from_err(ErrorKind::Conflict, error))?;
+    Ok(Custom(Status::Accepted, Json(status)))
+}
+
+#[post("/put/resources/location/<id>/install")]
+fn resource_install(
+    auth: GuardResult<GuardAuth>,
+    read_only: GuardResult<GuardReadOnlyMode>,
+    id: &str,
+) -> AppResult<Custom<Json<ResourceStatus>>> {
+    let _ = auth?;
+    let _ = read_only?;
+    check_region(id)?;
+    let status = resources::start(id, true)
+        .map_err(|error| AppError::from_err(ErrorKind::Conflict, error))?;
     Ok(Custom(Status::Accepted, Json(status)))
 }
 
@@ -57,6 +73,20 @@ fn resource_pause(
     let _ = read_only?;
     check_region(id)?;
     resources::pause(id)
+        .map(Json)
+        .map_err(|error| AppError::from_err(ErrorKind::Conflict, error))
+}
+
+#[delete("/delete/resources/location/<id>/cache")]
+fn resource_clear_cache(
+    auth: GuardResult<GuardAuth>,
+    read_only: GuardResult<GuardReadOnlyMode>,
+    id: &str,
+) -> AppResult<Json<ResourceStatus>> {
+    let _ = auth?;
+    let _ = read_only?;
+    check_region(id)?;
+    resources::clear_cache(id)
         .map(Json)
         .map_err(|error| AppError::from_err(ErrorKind::Conflict, error))
 }
@@ -196,55 +226,41 @@ fn location_preview(
     }))
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ApplyRequest {
-    group_id: Option<usize>,
-}
-
-#[post("/put/location/jobs/<id>/tags", format = "json", data = "<request>")]
-async fn location_apply(
+#[get("/get/location/map?<area>&<query>&<cluster>&<page>")]
+async fn location_map(
     auth: GuardResult<GuardAuth>,
-    read_only: GuardResult<GuardReadOnlyMode>,
-    id: &str,
-    request: Json<ApplyRequest>,
-) -> AppResult<Status> {
+    area: Option<String>,
+    query: Option<String>,
+    cluster: Option<String>,
+    page: Option<usize>,
+) -> AppResult<Json<MapView>> {
     let _ = auth?;
-    let _ = read_only?;
-    let (epoch, results) = location_results(id).ok_or_else(results_unavailable)?;
-    let group_id = request.group_id;
-    let (selection_epoch, edits) = tokio::task::spawn_blocking(move || {
-        let state = TREE.state.read().map_err(|_| state_error())?;
-        if state.identity_epoch() != epoch {
-            return Err(results_unavailable());
-        }
-        let groups = match group_id {
-            Some(id) => std::slice::from_ref(
-                results
-                    .clusters
-                    .get(id)
-                    .ok_or_else(|| AppError::new(ErrorKind::NotFound, "地点分组不存在"))?,
-            ),
-            None => results.clusters.as_slice(),
-        };
-        let edits = groups
-            .iter()
-            .filter_map(|group| {
-                let targets = TargetSet::from_slot_refs(
-                    group.targets.iter().copied().filter(|slot| {
-                        state.get(*slot).is_some() && !state.query.trashed.contains(slot.index())
-                    }),
-                    state.arena.capacity(),
-                );
-                (!targets.is_empty()).then(|| TagEdit::add_to_media(targets, group.label.clone()))
-            })
-            .collect();
-        Ok((state.selection_epoch(), edits))
+    let view = tokio::task::spawn_blocking(move || {
+        map_view(
+            area.as_deref(),
+            query.as_deref(),
+            cluster.as_deref(),
+            page.unwrap_or(1),
+        )
     })
     .await
-    .map_err(|error| AppError::from_err(ErrorKind::Internal, error.into()))??;
-    edit_tag_sets(epoch, selection_epoch, edits).await?;
-    Ok(Status::NoContent)
+    .map_err(|error| AppError::from_err(ErrorKind::Internal, error.into()))?
+    .map_err(|error| AppError::from_err(ErrorKind::Internal, error))?;
+    view.map(Json)
+        .ok_or_else(|| AppError::new(ErrorKind::NotFound, "未找到有媒体的地点"))
+}
+
+#[get("/get/location/media/<id>")]
+async fn media_location(
+    auth: GuardResult<GuardAuth>,
+    id: String,
+) -> AppResult<Json<Option<MediaLocation>>> {
+    let _ = auth?;
+    let location = tokio::task::spawn_blocking(move || TREE.store.media_location(&id))
+        .await
+        .map_err(|error| AppError::from_err(ErrorKind::Internal, error.into()))?
+        .map_err(|error| AppError::from_err(ErrorKind::Internal, error))?;
+    Ok(Json(location))
 }
 
 fn state_error() -> AppError {
@@ -268,13 +284,18 @@ mod tests {
     use std::time::Duration;
 
     #[tokio::test]
-    async fn location_job_previews_and_tags_safely_through_the_existing_queue() {
+    async fn location_job_saves_geography_without_editing_tags() {
         const ENV: &str = "UROCISSA_LOCATION_TEST_ROOT";
         let Ok(root) = std::env::var(ENV) else {
             let root = tempfile::tempdir().unwrap();
             let status = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "router::location::tests::location_job_previews_and_tags_safely_through_the_existing_queue"])
-                .env(ENV, root.path()).status().unwrap();
+                .args([
+                    "--exact",
+                    "router::location::tests::location_job_saves_geography_without_editing_tags",
+                ])
+                .env(ENV, root.path())
+                .status()
+                .unwrap();
             assert!(status.success());
             return;
         };
@@ -368,24 +389,51 @@ mod tests {
         );
         assert_eq!(preview.groups[0].count, 2);
         assert_eq!(preview.groups[0].label, "转塘街道 · 拍摄点 1");
-        assert_eq!(
-            location_apply(
-                Ok(GuardAuth),
-                Ok(GuardReadOnlyMode),
-                &id,
-                Json(ApplyRequest { group_id: None })
-            )
-            .await
-            .unwrap(),
-            Status::NoContent
+        let location = TREE
+            .store
+            .media_location("location-video-1")
+            .unwrap()
+            .unwrap();
+        assert_eq!(location.areas[0].name, "转塘街道");
+        assert_eq!(location.cluster, "转塘街道 · 拍摄点 1");
+        assert!(
+            TREE.store
+                .media_location("location-video-4")
+                .unwrap()
+                .is_none()
         );
-        let state = TREE.state.read().unwrap();
-        let first_slot = state.find("location-video-1").unwrap();
-        let third_slot = state.find("location-video-3").unwrap();
-        let first = state.query.tags.get(&preview.groups[0].label).unwrap();
-        let second = state.query.tags.get(&preview.groups[1].label).unwrap();
-        assert!(first.contains(first_slot.index()));
-        assert!(!first.contains(third_slot.index()));
-        assert!(second.contains(third_slot.index()));
+        assert!(
+            TREE.state
+                .read()
+                .unwrap()
+                .query
+                .tags
+                .get(&preview.groups[0].label)
+                .is_none()
+        );
+        let view = location_map(
+            Ok(GuardAuth),
+            Some(location.areas[0].id.clone()),
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap()
+        .into_inner();
+        assert_eq!(view.total, 3);
+        assert_eq!(view.photos.len(), 3);
+        assert!(!view.areas[0].rings.is_empty());
+        assert_eq!(view.clusters.len(), 2);
+        let filtered = map_view(
+            Some(&location.areas[0].id),
+            None,
+            Some(&location.cluster),
+            1,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(filtered.total, 2);
+        assert_eq!(filtered.clusters.len(), 2);
     }
 }

@@ -47,6 +47,7 @@ pub fn generate_get_routes() -> Vec<Route> {
         get_page::all,
         get_page::all_view,
         get_page::setting,
+        get_page::location_map_page,
         get_page::account,
         get_page::admins,
         get_page::favicon,

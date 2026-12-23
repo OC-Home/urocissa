@@ -1,23 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
-import { applyLocationTags, fetchLocationPreview, type LocationPreview } from '@/api/location'
-import { useCollectionReloadStore } from '@/store/collectionReloadStore'
+import { fetchLocationPreview, type LocationPreview } from '@/api/location'
 import { useConfigStore } from '@/store/configStore'
-import { useMessageStore } from '@/store/messageStore'
-import { useSearchFacetStore } from '@/store/searchFacetStore'
 import { getThumbnailSrc } from '@/script/utils/thumbnail'
 import { tryWithMessageStore } from '@/script/utils/try_catch'
 
-const props = defineProps<{ jobId: string; readOnly: boolean }>()
-const messages = useMessageStore('mainId')
-const collection = useCollectionReloadStore('mainId')
+const props = defineProps<{ jobId: string }>()
 const config = useConfigStore('mainId')
-const facets = useSearchFacetStore()
 const page = shallowRef(1)
 const preview = shallowRef<LocationPreview>()
 const loading = shallowRef(false)
 const failed = shallowRef(false)
-const applying = shallowRef<number | 'all'>()
 const pageCount = computed(() => Math.ceil((preview.value?.totalGroups ?? 0) / 24))
 
 async function load(nextPage = 1) {
@@ -32,23 +25,6 @@ async function load(nextPage = 1) {
     }
   } finally {
     loading.value = false
-  }
-}
-
-async function apply(groupId?: number) {
-  if (applying.value !== undefined) return
-  applying.value = groupId ?? 'all'
-  try {
-    await tryWithMessageStore('mainId', async () => {
-      await applyLocationTags(props.jobId, groupId)
-      facets.clearAll()
-      collection.requestGalleryMutationRefresh()
-      collection.requestMainCollectionReload()
-      messages.success('已添加地点标签。')
-      await facets.fetchFacets()
-    })
-  } finally {
-    applying.value = undefined
   }
 }
 
@@ -73,14 +49,12 @@ onMounted(() => { void load() })
       </v-list>
       <v-btn
         v-if="preview.totalGroups > 0"
-        text="给所有分组打标签"
-        prepend-icon="mdi-tag-multiple-outline"
+        text="在地图中查看"
+        prepend-icon="mdi-map-outline"
         color="primary"
-        variant="flat"
+        variant="tonal"
         class="mb-3"
-        :disabled="readOnly || applying !== undefined"
-        :loading="applying === 'all'"
-        @click="apply()"
+        :to="{ name: 'locationMap' }"
       />
       <v-list v-if="preview.groups.length" bg-color="transparent" border rounded="lg">
         <template v-for="(group, index) in preview.groups" :key="group.id">
@@ -107,15 +81,6 @@ onMounted(() => { void load() })
                 class="flex-grow-0"
               />
             </v-sheet>
-            <v-btn
-              text="添加该组标签"
-              variant="tonal"
-              size="small"
-              class="mt-2"
-              :loading="applying === group.id"
-              :disabled="readOnly || applying !== undefined || group.count === 0"
-              @click="apply(group.id)"
-            />
           </v-list-item>
         </template>
       </v-list>

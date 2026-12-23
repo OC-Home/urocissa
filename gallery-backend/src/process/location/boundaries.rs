@@ -1,11 +1,14 @@
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, ensure};
 use bitcode::{Decode, Encode};
 use zip::ZipArchive;
+
+use super::catalog::Area;
 
 use super::coordinates::Coordinates;
 
@@ -40,6 +43,18 @@ struct Boundary {
 }
 
 impl Boundary {
+    fn key(&self) -> String {
+        format!("{}:{}", self.level, self.id)
+    }
+
+    fn area_ref(&self) -> Area {
+        Area {
+            id: self.key(),
+            name: self.name.clone(),
+            level: self.level,
+        }
+    }
+
     fn contains(&self, point: Coordinates) -> bool {
         self.bounds.covers(point)
             && self.rings.iter().fold(false, |inside, ring| {
@@ -59,6 +74,7 @@ impl Boundary {
 pub struct Place {
     pub key: String,
     pub label: String,
+    pub areas: Vec<Area>,
 }
 
 #[derive(Debug)]
@@ -67,8 +83,25 @@ pub struct BoundaryIndex {
     cells: HashMap<(i32, i32), Vec<usize>>,
 }
 
+type CachedIndex = Option<(Vec<PathBuf>, Arc<BoundaryIndex>)>;
+static BOUNDARIES: Mutex<CachedIndex> = Mutex::new(None);
+
 impl BoundaryIndex {
-    pub fn load(paths: &[std::path::PathBuf]) -> Result<Self> {
+    pub fn shared(paths: &[PathBuf]) -> Result<Arc<Self>> {
+        let mut cached = BOUNDARIES
+            .lock()
+            .map_err(|_| anyhow::anyhow!("行政边界缓存不可用"))?;
+        if let Some((previous, index)) = &*cached
+            && previous == paths
+        {
+            return Ok(Arc::clone(index));
+        }
+        let index = Arc::new(Self::load(paths)?);
+        *cached = Some((paths.to_vec(), Arc::clone(&index)));
+        Ok(index)
+    }
+
+    fn load(paths: &[PathBuf]) -> Result<Self> {
         let mut boundaries = Vec::new();
         for path in paths {
             let bytes = fs::read(path).with_context(|| format!("无法读取 {}", path.display()))?;
@@ -109,16 +142,59 @@ impl BoundaryIndex {
             }
         }
         let local = matches[8].or(matches[6])?;
-        let mut names: Vec<&str> = Vec::new();
-        for boundary in matches.into_iter().flatten() {
-            if !names.contains(&boundary.name.as_str()) {
-                names.push(&boundary.name);
+        let areas = matches
+            .into_iter()
+            .flatten()
+            .map(Boundary::area_ref)
+            .collect::<Vec<_>>();
+        let mut names = Vec::new();
+        for area in &areas {
+            if !names.contains(&area.name.as_str()) {
+                names.push(area.name.as_str());
             }
         }
         Some(Place {
-            key: format!("{}:{}:{}", local.level, local.id, local.name),
+            key: local.key(),
             label: names.join(" · "),
+            areas,
         })
+    }
+
+    pub fn outlines(
+        &self,
+        keys: &std::collections::HashSet<&str>,
+    ) -> HashMap<String, Vec<Vec<[f64; 2]>>> {
+        let mut outlines = HashMap::<String, &Boundary>::new();
+        for boundary in &self.boundaries {
+            let key = boundary.key();
+            if keys.contains(key.as_str()) {
+                let chosen = outlines.entry(key).or_insert(boundary);
+                if boundary.bounds.area() > chosen.bounds.area() {
+                    *chosen = boundary;
+                }
+            }
+        }
+        outlines
+            .into_iter()
+            .map(|(id, boundary)| {
+                let rings = boundary
+                    .rings
+                    .iter()
+                    .map(|ring| {
+                        let stride = ring.len().div_ceil(350).max(1);
+                        let mut outline = ring[..ring.len() - 1]
+                            .iter()
+                            .step_by(stride)
+                            .copied()
+                            .collect::<Vec<_>>();
+                        outline.push(ring[0]);
+                        outline
+                    })
+                    .filter(|ring| ring.len() >= 4)
+                    .collect();
+                (id, rings)
+            })
+            .collect()
     }
 }
 
@@ -128,16 +204,23 @@ fn cell(value: f64) -> i32 {
 }
 
 pub fn build_index(archive: &Path, output: &Path) -> Result<()> {
-    let mut archive = ZipArchive::new(File::open(archive)?).context("无法打开行政边界压缩包")?;
-    let shapes = read_layer(&mut archive, ".shp")?;
-    let attributes = read_layer(&mut archive, ".dbf")?;
-    let boundaries = read_boundaries(&shapes, &attributes)?;
+    let mut package = ZipArchive::new(File::open(archive)?).context("无法打开行政边界压缩包")?;
+    let shapes = read_layer(&mut package, ".shp")?;
+    let attributes = read_layer(&mut package, ".dbf")?;
+    let (boundaries, ignored) = read_boundaries(&shapes, &attributes)?;
     ensure!(
         boundaries
             .iter()
             .any(|boundary| matches!(boundary.level, 6 | 8)),
-        "资源没有区县或乡镇边界"
+        "资源没有可用的区县或乡镇边界（跳过 {ignored} 条无效边界）"
     );
+    if ignored > 0 {
+        log::warn!(
+            "{} 导入 {} 条行政边界，跳过 {ignored} 条无效边界",
+            archive.display(),
+            boundaries.len()
+        );
+    }
     fs::write(output, bitcode::encode(&boundaries))?;
     File::open(output)?.sync_all()?;
     Ok(())
@@ -172,7 +255,7 @@ fn bytes_at<const N: usize>(bytes: &[u8], offset: usize) -> Result<[u8; N]> {
         .context("行政区图层字段长度无效")
 }
 
-fn read_boundaries(shapes: &[u8], attributes: &[u8]) -> Result<Vec<Boundary>> {
+fn read_boundaries(shapes: &[u8], attributes: &[u8]) -> Result<(Vec<Boundary>, usize)> {
     ensure!(
         u32::from_be_bytes(bytes_at(shapes, 0)?) == 9994,
         "无效的 Shapefile 文件头"
@@ -203,8 +286,9 @@ fn read_boundaries(shapes: &[u8], attributes: &[u8]) -> Result<Vec<Boundary>> {
         .context("无效的 DBF 记录区")?;
     ensure!(records.len() / row_length >= count, "DBF 缺少记录");
     let mut boundaries = Vec::new();
+    let mut ignored = 0;
     let mut position = 100;
-    for row in records.chunks_exact(row_length).take(count) {
+    for (index, row) in records.chunks_exact(row_length).take(count).enumerate() {
         let length = u32::from_be_bytes(bytes_at(shapes, position + 4)?) as usize * 2;
         position += 8;
         let shape = shapes
@@ -214,29 +298,45 @@ fn read_boundaries(shapes: &[u8], attributes: &[u8]) -> Result<Vec<Boundary>> {
         if row[0] == b'*' {
             continue;
         }
-        let class = std::str::from_utf8(&row[class.clone()])?.trim();
-        let level = match class {
-            "admin_level4" => 4,
-            "admin_level5" => 5,
-            "admin_level6" => 6,
-            "admin_level8" => 8,
+        let level = match row[class.clone()].trim_ascii_end() {
+            b"admin_level4" => 4,
+            b"admin_level5" => 5,
+            b"admin_level6" => 6,
+            b"admin_level8" => 8,
             _ => continue,
         };
-        let id = std::str::from_utf8(&row[id.clone()])?.trim();
-        let name = std::str::from_utf8(&row[name.clone()])?.trim();
-        if !id.is_empty() && !name.is_empty() {
-            if let Some((bounds, rings)) = read_polygon(shape)? {
-                boundaries.push(Boundary {
-                    id: id.to_owned(),
-                    name: name.to_owned(),
-                    level,
-                    bounds,
-                    rings,
-                });
+        let raw_id = &row[id.clone()];
+        match read_boundary(raw_id, &row[name.clone()], level, shape) {
+            Ok(Some(boundary)) => boundaries.push(boundary),
+            Ok(None) => {}
+            Err(error) => {
+                ignored += 1;
+                if ignored <= 10 {
+                    log::warn!(
+                        "跳过行政边界记录 {}（OSM {}，级别 {level}）: {error:#}",
+                        index + 1,
+                        String::from_utf8_lossy(raw_id).trim()
+                    );
+                }
             }
         }
     }
-    Ok(boundaries)
+    Ok((boundaries, ignored))
+}
+
+fn read_boundary(id: &[u8], name: &[u8], level: u8, shape: &[u8]) -> Result<Option<Boundary>> {
+    let id = std::str::from_utf8(id)?.trim();
+    let name = std::str::from_utf8(name)?.trim();
+    if id.is_empty() || name.is_empty() {
+        return Ok(None);
+    }
+    Ok(read_polygon(shape)?.map(|(bounds, rings)| Boundary {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        level,
+        bounds,
+        rings,
+    }))
 }
 
 type Polygon = (Bounds, Vec<Vec<[f64; 2]>>);
@@ -280,10 +380,10 @@ fn read_polygon(shape: &[u8]) -> Result<Option<Polygon>> {
     for range in starts.windows(2) {
         let [start, end] = [range[0], range[1]];
         ensure!(
-            start < end && end <= points && end - start >= 4,
+            start < end && end <= points && end - start >= 3,
             "行政区多边形环长度无效"
         );
-        let ring = (start..end)
+        let mut ring = (start..end)
             .map(|index| {
                 let offset = point_start + index * 16;
                 let point = [number(offset)?, number(offset + 8)?];
@@ -294,7 +394,10 @@ fn read_polygon(shape: &[u8]) -> Result<Option<Polygon>> {
                 Ok(point)
             })
             .collect::<Result<Vec<_>>>()?;
-        ensure!(ring.first() == ring.last(), "行政区多边形环没有闭合");
+        if ring.first() != ring.last() {
+            ring.push(ring[0]);
+        }
+        ensure!(ring.len() >= 4, "行政区多边形环长度无效");
         rings.push(ring);
     }
     Ok(Some((bounds, rings)))
@@ -341,7 +444,7 @@ mod tests {
         ]
     }
 
-    fn shape(rings: &[[[f64; 2]; 5]]) -> Vec<u8> {
+    fn shape(rings: &[&[[f64; 2]]]) -> Vec<u8> {
         let [min_x, min_y] = rings[0][0];
         let [max_x, max_y] = rings[0][2];
         let mut bytes = 5_u32.to_le_bytes().to_vec();
@@ -350,11 +453,14 @@ mod tests {
         }
         let count = u32::try_from(rings.len()).unwrap();
         bytes.extend(count.to_le_bytes());
-        bytes.extend((count * 5).to_le_bytes());
-        for index in 0..count {
-            bytes.extend((index * 5).to_le_bytes());
+        let ring_lengths = rings.iter().map(|ring| u32::try_from(ring.len()).unwrap());
+        bytes.extend(ring_lengths.clone().sum::<u32>().to_le_bytes());
+        let mut offset = 0_u32;
+        for size in ring_lengths {
+            bytes.extend(offset.to_le_bytes());
+            offset += size;
         }
-        for [x, y] in rings.iter().flatten() {
+        for [x, y] in rings.iter().flat_map(|ring| ring.iter()) {
             bytes.extend(x.to_le_bytes());
             bytes.extend(y.to_le_bytes());
         }
@@ -365,18 +471,19 @@ mod tests {
     fn imports_geofabrik_layers_and_uses_county_for_holes_and_missing_townships() {
         let mut shapes = vec![0; 100];
         shapes[..4].copy_from_slice(&9994_u32.to_be_bytes());
-        let county = shape(&[rectangle(119.0, 29.0, 122.0, 32.0)]);
-        let town = shape(&[
-            rectangle(120.0, 30.0, 121.0, 31.0),
-            rectangle(120.4, 30.4, 120.6, 30.6),
-        ]);
-        for (i, shape) in [county, town].into_iter().enumerate() {
+        let county = shape(&[&rectangle(119.0, 29.0, 122.0, 32.0)]);
+        let outer = rectangle(120.0, 30.0, 121.0, 31.0);
+        let hole = rectangle(120.4, 30.4, 120.6, 30.6);
+        let town = shape(&[&outer[..4], &hole]);
+        let mut invalid_town = town.clone();
+        invalid_town[40..44].copy_from_slice(&u32::MAX.to_le_bytes());
+        for (i, shape) in [county, invalid_town, town].into_iter().enumerate() {
             shapes.extend(u32::try_from(i + 1).unwrap().to_be_bytes());
             shapes.extend(u32::try_from(shape.len() / 2).unwrap().to_be_bytes());
             shapes.extend(shape);
         }
         let mut dbf = vec![0; 129];
-        dbf[4..8].copy_from_slice(&2_u32.to_le_bytes());
+        dbf[4..8].copy_from_slice(&3_u32.to_le_bytes());
         dbf[8..10].copy_from_slice(&129_u16.to_le_bytes());
         dbf[10..12].copy_from_slice(&65_u16.to_le_bytes());
         for (index, (name, width)) in [("osm_id", 16), ("name", 32), ("fclass", 16)]
@@ -390,6 +497,7 @@ mod tests {
         dbf[128] = 13;
         for (id, name, class) in [
             ("123", "西湖区", "admin_level6"),
+            ("345", "异常边界", "admin_level8"),
             ("456", "转塘街道", "admin_level8"),
         ] {
             let mut row = [b' '; 65];
@@ -398,6 +506,9 @@ mod tests {
             row[49..49 + class.len()].copy_from_slice(class.as_bytes());
             dbf.extend(row);
         }
+        let (boundaries, ignored) = read_boundaries(&shapes, &dbf).unwrap();
+        assert_eq!((boundaries.len(), ignored), (2, 1));
+
         let temp = tempfile::tempdir().unwrap();
         let archive = temp.path().join("fixtures.zip");
         let output = temp.path().join("index.bin");
