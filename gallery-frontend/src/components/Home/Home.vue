@@ -34,6 +34,7 @@ import { useConstStore } from '@/store/constStore'
 import { useScrollbarStore } from '@/store/scrollbarStore'
 import { useTokenStore } from '@/store/tokenStore'
 import { useGalleryMutation } from '@/script/hook/useGalleryMutation'
+import { useGalleryBoxSelection } from '@/script/hook/useGalleryBoxSelection'
 
 const props = defineProps<{
   isolationId: IsolationId
@@ -81,6 +82,9 @@ const {
   mode: scrollMode,
   projectionOrigin
 } = scrollController
+
+const { boxStyle: selectionBoxStyle, start: startBoxSelection } =
+  useGalleryBoxSelection(imageContainerRef, effectiveScrollTop, props.isolationId)
 
 let authoritativeSyncDepth = 0
 
@@ -339,7 +343,7 @@ onBeforeUnmount(() => {
       <slot name="home-toolbar"></slot>
     </v-sheet>
 
-    <v-sheet class="w-100 flex-grow-1 min-h-0 d-flex">
+    <v-sheet class="w-100 flex-grow-1 min-h-0 d-flex position-relative">
       <div
         id="image-container"
         :aria-busy="prefetchStore.refreshing"
@@ -349,6 +353,7 @@ onBeforeUnmount(() => {
         class="d-flex flex-wrap position-relative flex-grow-1 min-h-0 h-100 px-2 ps-md-5 pe-md-1 pb-2 bg-surface overflow-y-scroll"
         @scroll="onScroll"
         @scrollend="onScrollEnd"
+        @pointerdown="startBoxSelection"
       >
         <v-alert v-if="prefetchStore.loadFailed" type="error" variant="tonal" class="ma-auto">
           无法加载图库，请稍后重试。
@@ -374,6 +379,13 @@ onBeforeUnmount(() => {
         />
       </div>
 
+      <v-sheet
+        v-if="selectionBoxStyle !== undefined"
+        aria-hidden="true"
+        class="gallery-selection-box position-absolute"
+        :style="selectionBoxStyle"
+      />
+
       <v-sheet v-show="prefetchStore.rowLength > 1" class="flex-grow-0 flex-shrink-0">
         <ScrollBar
           :isolation-id="props.isolationId"
@@ -394,6 +406,13 @@ onBeforeUnmount(() => {
 
 #image-container::-webkit-scrollbar {
   display: none;
+}
+
+.gallery-selection-box {
+  z-index: 1;
+  pointer-events: none;
+  border: 1px solid rgb(var(--v-theme-primary));
+  background-color: rgb(var(--v-theme-primary) / 16%);
 }
 
 img {
