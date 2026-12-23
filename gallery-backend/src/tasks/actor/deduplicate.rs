@@ -3,7 +3,7 @@ use crate::{
         artifact_publisher::ArtifactPublisher,
         media_publish::{load_logical_media, publish_media_mutation},
     },
-    public::{db::tree::TREE, error_data::handle_error, structure::abstract_data::AbstractData},
+    public::{error_data::handle_error, structure::abstract_data::AbstractData},
 };
 use anyhow::Result;
 use arrayvec::ArrayString;
@@ -23,14 +23,21 @@ pub struct DeduplicateTask {
     pub path: PathBuf,
     pub hash: ArrayString<64>,
     pub presigned: PresignedMetadata,
+    exists: bool,
 }
 
 impl DeduplicateTask {
-    pub fn new(path: PathBuf, hash: ArrayString<64>, presigned: PresignedMetadata) -> Self {
+    pub fn new(
+        path: PathBuf,
+        hash: ArrayString<64>,
+        presigned: PresignedMetadata,
+        exists: bool,
+    ) -> Self {
         Self {
             path,
             hash,
             presigned,
+            exists,
         }
     }
 }
@@ -50,11 +57,7 @@ impl Task for DeduplicateTask {
 fn deduplicate_task(task: &DeduplicateTask) -> Result<Option<AbstractData>> {
     let mut abstract_data = AbstractData::new(&task.path, task.hash)?;
 
-    let exists = TREE
-        .store
-        .read(|reader| Ok::<_, anyhow::Error>(reader.get(task.hash.as_str())?.is_some()))?;
-
-    if exists {
+    if task.exists {
         let file_modify = abstract_data
             .alias_mut()
             .and_then(Vec::pop)
@@ -72,6 +75,7 @@ fn deduplicate_task(task: &DeduplicateTask) -> Result<Option<AbstractData>> {
         }
         let publisher = ArtifactPublisher::new(format!("deduplicate-{}", Uuid::new_v4()));
         publish_media_mutation(slot_ref, task.hash, publisher, move |latest| {
+            anyhow::ensure!(!latest.is_trashed(), "media was moved to trash");
             let aliases = latest
                 .alias_mut()
                 .ok_or_else(|| anyhow::anyhow!("duplicate target is not media"))?;

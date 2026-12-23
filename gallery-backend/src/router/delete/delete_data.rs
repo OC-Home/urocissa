@@ -317,8 +317,11 @@ async fn delete_durable_selection(
                     }
                 }
                 for slot_ref in targets.iter() {
-                    if let Some(id) = state.get(slot_ref).map(|record| record.id) {
-                        writer.remove(id.as_str())?;
+                    if let Some(record) = state.get(slot_ref) {
+                        if record.object_type != ObjectType::Album {
+                            writer.record_media_deletion(record.id.as_str(), changed_at)?;
+                        }
+                        writer.remove(record.id.as_str())?;
                     }
                 }
                 for album in &affected_album_patches {

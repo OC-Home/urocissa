@@ -26,6 +26,7 @@ export interface FolderImportStatus {
   processing: number
   processed: number
   duplicates: number
+  skipped?: number
   canceled: number
   scanErrors: number
   lastScanError: string | null

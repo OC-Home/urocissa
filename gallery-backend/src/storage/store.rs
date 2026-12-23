@@ -1,4 +1,5 @@
 use std::{
+    ops::Bound,
     path::Path,
     time::{Duration, Instant},
 };
@@ -20,6 +21,15 @@ use crate::public::structure::abstract_data::AbstractData;
 pub(crate) const RECORDS_TABLE: TableDefinition<&str, RawRecordBytes> =
     TableDefinition::new("records");
 const LOCATIONS: TableDefinition<&str, &[u8]> = TableDefinition::new("media_locations_v1");
+const MEDIA_DELETIONS: TableDefinition<&str, (i64, u8)> =
+    TableDefinition::new("media_deletions_v1");
+
+#[derive(Clone, Debug)]
+pub struct MediaDeletion {
+    pub hash: String,
+    pub deleted_at: i64,
+    pub blocked: bool,
+}
 
 pub struct DataStore {
     db: Database,
@@ -114,6 +124,63 @@ impl DataStore {
         }
         txn.commit()?;
         Ok(store)
+    }
+
+    pub fn blocked_media<'a>(
+        &self,
+        keys: impl IntoIterator<Item = &'a str>,
+    ) -> Result<std::collections::HashSet<&'a str>> {
+        let txn = self.db.begin_read()?;
+        let table = match txn.open_table(MEDIA_DELETIONS) {
+            Ok(table) => table,
+            Err(TableError::TableDoesNotExist(_)) => return Ok(Default::default()),
+            Err(error) => return Err(error.into()),
+        };
+        let mut blocked = std::collections::HashSet::new();
+        for key in keys {
+            if table.get(key)?.is_some_and(|row| row.value().1 != 0) {
+                blocked.insert(key);
+            }
+        }
+        Ok(blocked)
+    }
+
+    pub fn media_deletion_page(
+        &self,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<MediaDeletion>> {
+        let txn = self.db.begin_read()?;
+        let table = match txn.open_table(MEDIA_DELETIONS) {
+            Ok(table) => table,
+            Err(TableError::TableDoesNotExist(_)) => return Ok(Vec::new()),
+            Err(error) => return Err(error.into()),
+        };
+        let lower = after.map_or(Bound::Unbounded, Bound::Excluded);
+        table
+            .range::<&str>((lower, Bound::Unbounded))?
+            .take(limit)
+            .map(|row| {
+                let (key, value) = row?;
+                let (deleted_at, blocked) = value.value();
+                Ok(MediaDeletion {
+                    hash: key.value().to_owned(),
+                    deleted_at,
+                    blocked: blocked != 0,
+                })
+            })
+            .collect()
+    }
+
+    pub fn media_import_state(&self, hash: &str) -> Result<(bool, bool)> {
+        let txn = self.db.begin_read()?;
+        let blocked = match txn.open_table(MEDIA_DELETIONS) {
+            Ok(table) => table.get(hash)?.is_some_and(|row| row.value().1 != 0),
+            Err(TableError::TableDoesNotExist(_)) => false,
+            Err(error) => return Err(error.into()),
+        };
+        let exists = !blocked && txn.open_table(RECORDS_TABLE)?.get(hash)?.is_some();
+        Ok((blocked, exists))
     }
 
     pub fn read<R, E>(
@@ -399,6 +466,34 @@ impl RecordValuesIter<'_> {
 }
 
 impl RecordWriter<'_> {
+    pub fn record_media_deletion(&mut self, key: &str, deleted_at: i64) -> Result<()> {
+        self.transaction
+            .open_table(MEDIA_DELETIONS)?
+            .insert(key, (deleted_at, 1))?;
+        Ok(())
+    }
+
+    pub fn import_media_deletion(&mut self, key: &str, deleted_at: i64) -> Result<bool> {
+        let mut table = self.transaction.open_table(MEDIA_DELETIONS)?;
+        if table.get(key)?.is_some() {
+            return Ok(false);
+        }
+        table.insert(key, (deleted_at, 1))?;
+        Ok(true)
+    }
+
+    pub fn allow_deleted_media(&mut self, key: &str, expected_deleted_at: i64) -> Result<bool> {
+        let mut table = self.transaction.open_table(MEDIA_DELETIONS)?;
+        let Some((deleted_at, _)) = table.get(key)?.map(|row| row.value()) else {
+            return Ok(false);
+        };
+        if deleted_at != expected_deleted_at {
+            return Ok(false);
+        }
+        table.insert(key, (deleted_at, 0))?;
+        Ok(true)
+    }
+
     pub fn get(&mut self, key: &str) -> Result<Option<RecordValue>> {
         self.get_stored(key)?
             .map(StoredRecord::into_domain)
@@ -534,6 +629,51 @@ mod tests {
             },
         })
         .into()
+    }
+
+    #[test]
+    fn media_deletion_survives_restart_and_rollback_and_keeps_allowed_history() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("deletions.redb");
+        let hash = "a".repeat(64);
+        let other = "b".repeat(64);
+        let store = DataStore::initialize_empty(&path)?;
+        assert!(store.blocked_media([hash.as_str()])?.is_empty());
+        store.write(|writer| writer.insert_stored_at(&hash, fixture(&hash, 0)))?;
+        assert_eq!(store.media_import_state(&hash)?, (false, true));
+
+        let rejected = store.write(|writer| -> Result<()> {
+            writer.record_media_deletion(&hash, 101)?;
+            writer.remove(&hash)?;
+            anyhow::bail!("abort the transaction")
+        });
+        assert!(rejected.is_err());
+        assert_eq!(store.media_import_state(&hash)?, (false, true));
+
+        store.write(|writer| -> Result<()> {
+            writer.record_media_deletion(&hash, 102)?;
+            writer.remove(&hash)?;
+            assert!(writer.import_media_deletion(&other, 99)?);
+            assert!(!writer.import_media_deletion(&hash, 98)?);
+            Ok(())
+        })?;
+        drop(store);
+        let store = DataStore::open(&path)?;
+        assert_eq!(store.media_import_state(&hash)?, (true, false));
+        assert_eq!(
+            store.blocked_media([hash.as_str(), other.as_str()])?.len(),
+            2
+        );
+        let second_page = store.media_deletion_page(Some(&hash), 1)?;
+        assert_eq!(second_page[0].hash, other);
+
+        assert!(!store.write(|writer| writer.allow_deleted_media(&hash, 101))?);
+        assert!(store.write(|writer| writer.allow_deleted_media(&hash, 102))?);
+        assert_eq!(store.media_import_state(&hash)?, (false, false));
+        let history = store.media_deletion_page(None, 1)?;
+        assert_eq!(history[0].deleted_at, 102);
+        assert!(!history[0].blocked);
+        Ok(())
     }
 
     #[test]

@@ -56,6 +56,8 @@ pub struct FolderImportStatus {
     processing: u64,
     processed: u64,
     duplicates: u64,
+    #[serde(default)]
+    skipped: u64,
     failed: u64,
     canceled: u64,
     scan_errors: u64,
@@ -478,8 +480,10 @@ async fn run(
                 Ok(ImportOutcome::Canceled) => {}
                 Ok(outcome) => {
                     job.status.processed += 1;
-                    if outcome == ImportOutcome::Duplicate {
-                        job.status.duplicates += 1;
+                    match outcome {
+                        ImportOutcome::Duplicate => job.status.duplicates += 1,
+                        ImportOutcome::Skipped(_) => job.status.skipped += 1,
+                        _ => {}
                     }
                 }
                 Err(error) => {

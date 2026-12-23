@@ -12,7 +12,7 @@ use crate::public::structure::object::next_mutation_timestamp;
 use crate::router::fairing::guard_auth::GuardAuth;
 use crate::router::fairing::guard_read_only_mode::GuardReadOnlyMode;
 use crate::router::selection::{
-    SelectionDescriptor, resolve_selection, resolved_selection_is_current,
+    ResolvedSelection, SelectionDescriptor, resolve_selection, resolved_selection_is_current,
 };
 use crate::router::{AppResult, GuardResult};
 
@@ -33,7 +33,6 @@ pub struct EditFlagsData {
 }
 
 #[put("/put/edit_flags", format = "json", data = "<json_data>")]
-#[allow(clippy::too_many_lines)]
 pub async fn edit_flags(
     auth: GuardResult<GuardAuth>,
     read_only_mode: GuardResult<GuardReadOnlyMode>,
@@ -54,6 +53,14 @@ pub async fn edit_flags(
         archived: data.is_archived,
         trashed: data.is_trashed,
     };
+    apply_flags(resolved, patch).await
+}
+
+#[allow(clippy::too_many_lines)]
+pub(in crate::router) async fn apply_flags(
+    resolved: ResolvedSelection,
+    patch: FlagPatch,
+) -> AppResult<Json<()>> {
     let identity_epoch = resolved.identity_epoch;
     let selection_epoch = resolved.selection_epoch;
     let targets = resolved.targets;

@@ -225,6 +225,12 @@ or damaged files and retry just those files from the dialog. Finishing a new job
 replaces that report. A canceled job does not delete files already imported.
 To continue a canceled directory scan, select the same folder again.
 
+### Media deletion history
+
+Permanent deletion records the original media's BLAKE3 ID in the gallery database. New uploads, folder imports, and watched folders skip active deletion records and items in the trash. Removing an album or moving media out of an album keeps the media eligible for sync.
+
+Open **Account → 素材删除记录** to allow a previously deleted file to sync again or to check for deleted content that is currently visible in the gallery. An administrator can import historical IDs from a trusted record using the authenticated and CSRF-protected `POST /api/admin/media-deletions/import` endpoint. It accepts up to 256 lowercase, full-length hashes and the historical deletion timestamp in milliseconds as `{ "hashes": [...], "deletedAt": 1234567890000 }`. Existing history entries retain their current settings.
+
 The legacy `run_urocissa_docker.sh` launcher uses the published Docker Hub image
 and separate storage under `gallery-backend/`. Use the Make targets above for a
 locally built image.

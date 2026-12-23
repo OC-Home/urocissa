@@ -38,9 +38,11 @@ const percent = computed(() => {
 const scanning = computed(() => props.status.state === 'running' && !props.status.scanComplete)
 const counters = computed(() => {
   const s = props.status
+  const skipped = s.skipped ?? 0
   return [
     ['已扫描', s.scanned], ['匹配', s.matched], ['等待中', s.queued], ['处理中', s.processing],
-    ['新增', s.processed - s.duplicates], ['重复', s.duplicates], ['失败', s.failed], ['已取消', s.canceled]
+    ['新增', s.processed - s.duplicates - skipped], ['重复', s.duplicates],
+    ...(skipped ? [['因删除跳过', skipped]] as const : []), ['失败', s.failed], ['已取消', s.canceled]
   ]
 })
 </script>

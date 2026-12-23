@@ -161,6 +161,7 @@ pub fn build_rocket_with_config(
         .mount("/", super::uploads::routes())
         .mount("/", super::android_releases::routes())
         .mount("/", super::mobile::routes())
+        .mount("/", super::deletions::routes())
         .mount("/", super::performance::generate_performance_routes())
 }
 

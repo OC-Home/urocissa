@@ -2,6 +2,7 @@ mod android_releases;
 pub mod builder;
 pub mod claims;
 pub mod delete;
+mod deletions;
 pub mod fairing;
 pub mod get;
 pub mod location;

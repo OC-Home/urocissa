@@ -4,8 +4,10 @@ use super::{
     uploads::{UploadSlots, db_call},
 };
 use crate::{
+    process::{artifact_publisher::ArtifactPublisher, media_publish::publish_media_mutation},
     public::{
         constant::{VALID_IMAGE_EXTENSIONS, VALID_VIDEO_EXTENSIONS, storage::get_data_path},
+        db::tree::TREE,
         error::ResultExt,
     },
     router::post::post_upload::presigned_metadata,
@@ -13,7 +15,7 @@ use crate::{
         Accounts, Identity,
         uploads::{NewUploadTask, ResumeUpload, UploadFile},
     },
-    workflow::{ImportOutcome, publish, read_hash},
+    workflow::{ImportOutcome, SyncBlock, publish, read_hash, sync_blocks},
 };
 use rocket::{
     Data, Request, Route, State,
@@ -45,6 +47,7 @@ struct Capabilities {
     resumable_upload: bool,
     ranged_original: bool,
     device_sessions: bool,
+    deletion_filter: bool,
     chunk_limit: u64,
 }
 
@@ -54,6 +57,7 @@ fn capabilities(_actor: Identity) -> Json<Capabilities> {
         resumable_upload: true,
         ranged_original: true,
         device_sessions: true,
+        deletion_filter: true,
         chunk_limit: CHUNK_LIMIT,
     })
 }
@@ -68,6 +72,106 @@ struct InitUpload {
     source_revision: String,
     #[serde(default)]
     album_ids: Vec<String>,
+}
+
+pub(super) fn content_hash(value: &str) -> AppResult<arrayvec::ArrayString<64>> {
+    if value.len() != 64
+        || !value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err(AppError::new(
+            ErrorKind::InvalidInput,
+            "Invalid media content ID",
+        ));
+    }
+    arrayvec::ArrayString::from(value)
+        .map_err(|_| AppError::new(ErrorKind::InvalidInput, "Invalid media content ID"))
+}
+
+struct UploadContentId(Option<String>);
+
+#[rocket::async_trait]
+impl<'r> FromRequest<'r> for UploadContentId {
+    type Error = ();
+
+    async fn from_request(req: &'r Request<'_>) -> Outcome<Self, Self::Error> {
+        Outcome::Success(Self(
+            req.headers()
+                .get_one("X-Urocissa-Content-Id")
+                .map(str::to_owned),
+        ))
+    }
+}
+
+fn prepare_existing(
+    hash: arrayvec::ArrayString<64>,
+    size: u64,
+    albums: std::collections::HashSet<arrayvec::ArrayString<64>>,
+) -> AppResult<Option<Result<(), SyncBlock>>> {
+    let status = || {
+        sync_blocks(&[hash.as_str()])
+            .map(|items| items[0])
+            .or_raise(io_error)
+    };
+    if let Some(reason) = status()? {
+        return Ok(Some(Err(reason)));
+    }
+    let (slot, linked) = {
+        let state = TREE
+            .state
+            .read()
+            .map_err(|_| AppError::new(ErrorKind::Internal, "tree state lock poisoned"))?;
+        if albums.iter().any(|id| {
+            !state.albums.contains_key(id)
+                || state
+                    .find(id.as_str())
+                    .is_some_and(|slot| state.query.trashed.contains(slot.index()))
+        }) {
+            return Err(AppError::new(
+                ErrorKind::InvalidInput,
+                "A target album no longer exists or is in the trash",
+            ));
+        }
+        let Some(slot) = state.find(hash.as_str()) else {
+            return Ok(None);
+        };
+        if !state.get(slot).is_some_and(|record| {
+            record.object_type != crate::public::structure::object::ObjectType::Album
+                && record.size == size
+        }) {
+            return Ok(None);
+        }
+        let linked = albums.iter().all(|id| {
+            state
+                .query
+                .albums
+                .get(id)
+                .is_some_and(|members| members.contains(slot.index()))
+        });
+        (slot, linked)
+    };
+    if !linked {
+        let publisher = ArtifactPublisher::new(format!("sync-albums-{}", Uuid::new_v4()));
+        if let Err(error) = publish_media_mutation(slot, hash, publisher, move |latest| {
+            anyhow::ensure!(!latest.is_trashed(), "media was moved to trash");
+            anyhow::ensure!(
+                TREE.store.blocked_media([hash.as_str()])?.is_empty(),
+                "media has a deletion record"
+            );
+            latest
+                .albums_mut()
+                .ok_or_else(|| anyhow::anyhow!("target is not media"))?
+                .extend(albums);
+            Ok(())
+        }) {
+            if let Some(reason) = status()? {
+                return Ok(Some(Err(reason)));
+            }
+            return Err(AppError::from_err(ErrorKind::Internal, error));
+        }
+    }
+    Ok(Some(Ok(())))
 }
 
 fn extension(name: &str) -> AppResult<String> {
@@ -102,6 +206,7 @@ async fn init(
     actor: Identity,
     writable: GuardResult<GuardReadOnlyMode>,
     db: &State<Accounts>,
+    content_id: UploadContentId,
     form: Json<InitUpload>,
 ) -> AppResult<Json<ResumeUpload>> {
     writable?;
@@ -123,7 +228,36 @@ async fn init(
             "Invalid resumable upload",
         ));
     }
-    presigned_metadata(&request.album_ids, &[])?;
+    let metadata = presigned_metadata(&request.album_ids, &[])?;
+    let mut resume = ResumeUpload {
+        offset: 0,
+        updated_at: current_time(),
+        device_id,
+        source_revision: request.source_revision,
+        media_id: None,
+        duplicate: false,
+        cancelled: false,
+        skip_reason: None,
+    };
+    if let Some(content_id) = content_id.0 {
+        let hash = content_hash(&content_id)?;
+        let size = request.size;
+        let decision =
+            tokio::task::spawn_blocking(move || prepare_existing(hash, size, metadata.album_ids))
+                .await
+                .or_raise(io_error)??;
+        if let Some(decision) = decision {
+            match decision {
+                Ok(()) => {
+                    resume.offset = request.size;
+                    resume.media_id = Some(content_id);
+                    resume.duplicate = true;
+                }
+                Err(reason) => resume.skip_reason = Some(reason),
+            }
+            return Ok(Json(resume));
+        }
+    }
     let owner = actor.profile.id;
     db_call(db, move |db| {
         db.create_resumable_upload(
@@ -138,15 +272,7 @@ async fn init(
                     last_modified: request.last_modified,
                     completed: false,
                     error: None,
-                    resume: Some(ResumeUpload {
-                        offset: 0,
-                        updated_at: current_time(),
-                        device_id,
-                        source_revision: request.source_revision,
-                        media_id: None,
-                        duplicate: false,
-                        cancelled: false,
-                    }),
+                    resume: Some(resume),
                 }],
             },
         )?;
@@ -201,7 +327,7 @@ impl Staging {
                     Ok((_, file_state))
                         if file_state.resume.as_ref().is_some_and(|resume| {
                             resume.cancelled
-                                || resume.media_id.is_some()
+                                || resume.finished()
                                 || resume.updated_at + STAGING_TTL < current_time()
                         }) =>
                     {
@@ -358,7 +484,7 @@ async fn append(
     let owner = &actor.profile.id;
     let _permit = claim(db, slots, owner, id).await?;
     let (task, file, mut resume) = session(db, &actor, id).await?;
-    if resume.media_id.is_some() || headers.offset != resume.offset {
+    if resume.finished() || headers.offset != resume.offset {
         return Ok(status::Custom(Status::Conflict, Json(resume)));
     }
     can_write(&resume, task.paused)?;
@@ -429,7 +555,7 @@ async fn complete(
     let owner = &actor.profile.id;
     let _permit = claim(db, slots, owner, id).await?;
     let (task, file, mut resume) = session(db, &actor, id).await?;
-    if resume.media_id.is_some() {
+    if resume.finished() {
         return Ok(Json(resume));
     }
     can_write(&resume, task.paused)?;
@@ -448,6 +574,20 @@ async fn complete(
             ErrorKind::InvalidInput,
             "Uploaded bytes do not match content ID",
         ));
+    }
+    let block = tokio::task::spawn_blocking(move || {
+        sync_blocks(&[hash.as_str()])
+            .map(|reasons| reasons[0])
+            .or_raise(io_error)
+    })
+    .await
+    .or_raise(io_error)??;
+    if let Some(reason) = block {
+        resume.skip_reason = Some(reason);
+        resume.updated_at = current_time();
+        let result = update(db, owner.clone(), id, resume).await?;
+        let _ = fs::remove_dir_all(directory).await;
+        return Ok(result);
     }
     let ext = extension(&file.name)?;
     let stem = Path::new(&file.name)
@@ -472,8 +612,16 @@ async fn complete(
     let outcome = publish(source, hash, metadata, &cancellation)
         .await
         .or_raise(|| (ErrorKind::Internal, "Could not publish uploaded media"))?;
-    resume.media_id = Some(hash.to_string());
-    resume.duplicate = outcome == ImportOutcome::Duplicate;
+    match outcome {
+        ImportOutcome::Skipped(reason) => resume.skip_reason = Some(reason),
+        ImportOutcome::Imported | ImportOutcome::Duplicate => {
+            resume.media_id = Some(hash.to_string());
+            resume.duplicate = outcome == ImportOutcome::Duplicate;
+        }
+        ImportOutcome::Canceled => {
+            return Err(AppError::new(ErrorKind::Conflict, "Upload was cancelled"));
+        }
+    }
     resume.updated_at = current_time();
     let result = update(db, owner.clone(), id, resume).await?;
     let _ = fs::remove_dir_all(directory).await;
@@ -494,7 +642,7 @@ async fn cancel(
     let owner = &actor.profile.id;
     let _permit = claim(db, slots, owner, id).await?;
     let (_, _, mut resume) = session(db, &actor, id).await?;
-    if resume.media_id.is_none() {
+    if !resume.finished() {
         resume.cancelled = true;
     }
     let result = update(db, owner.clone(), id, resume).await?;

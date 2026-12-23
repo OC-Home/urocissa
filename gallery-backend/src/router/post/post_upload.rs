@@ -5,7 +5,7 @@ use crate::router::fairing::guard_read_only_mode::GuardReadOnlyMode;
 use crate::router::fairing::guard_upload::GuardUpload;
 use crate::router::{AppResult, GuardResult};
 use crate::tasks::actor::deduplicate::PresignedMetadata;
-use crate::workflow::index_with_presigned_metadata;
+use crate::workflow::{ImportOutcome, index_upload};
 use anyhow::Result;
 use arrayvec::ArrayString;
 use rocket::form::{Errors, Form};
@@ -145,9 +145,16 @@ pub(in crate::router) async fn save_and_index(
         ));
     }
     let final_path = save_file(file, get_filename(file), extension, last_modified).await?;
-    index_with_presigned_metadata(PathBuf::from(final_path), presigned)
+    let outcome = index_upload(PathBuf::from(final_path), presigned)
         .await
-        .or_raise(|| (ErrorKind::Internal, "Failed to index file"))
+        .or_raise(|| (ErrorKind::Internal, "Failed to index file"))?;
+    if matches!(outcome, ImportOutcome::Skipped(_)) {
+        return Err(AppError::new(
+            ErrorKind::InvalidInput,
+            "This file is in the trash or was previously deleted",
+        ));
+    }
+    Ok(())
 }
 
 /// Persists the temporary file to disk with the correct modification time.

@@ -1,6 +1,7 @@
 use super::{Accounts, Strings};
 use crate::public::error::{AppError, ErrorKind, OptionExt, ResultExt};
 use crate::router::AppResult;
+use crate::workflow::SyncBlock;
 use chrono::Utc;
 use redb::{ReadableDatabase, ReadableTable, TableDefinition, WriteTransaction};
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,14 @@ pub struct ResumeUpload {
     pub media_id: Option<String>,
     pub duplicate: bool,
     pub cancelled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_reason: Option<SyncBlock>,
+}
+
+impl ResumeUpload {
+    pub fn finished(&self) -> bool {
+        self.media_id.is_some() || self.skip_reason.is_some()
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -195,9 +204,7 @@ impl Accounts {
                 let (_, value) = entry.or_raise(db_error)?;
                 let file: UploadFile = serde_json::from_str(value.value()).or_raise(db_error)?;
                 if file.resume.is_some_and(|state| {
-                    !state.cancelled
-                        && state.media_id.is_none()
-                        && state.updated_at + 7 * 86400 > now
+                    !state.cancelled && !state.finished() && state.updated_at + 7 * 86400 > now
                 }) {
                     reserved = reserved.saturating_add(file.size);
                 }
@@ -324,7 +331,7 @@ impl Accounts {
         if file.completed {
             return Ok(());
         }
-        file.completed = resume.media_id.is_some();
+        file.completed = resume.finished();
         if file.completed {
             task.completed += 1;
             task.failed -= usize::from(file.error.take().is_some());
