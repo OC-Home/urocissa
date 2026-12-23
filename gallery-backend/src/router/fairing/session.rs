@@ -160,6 +160,7 @@ mod tests {
             "/get/admins",
             "/get/prefetch",
             "/get/config/export",
+            "/get/thumbnail/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/0",
             "/get/video-preview/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             "/object/private/imported/ab/test.jpg",
             "/object/private/compressed/ab/test.mp4",

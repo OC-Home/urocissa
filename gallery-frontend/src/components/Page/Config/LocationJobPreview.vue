@@ -2,7 +2,7 @@
 import { computed, onMounted, shallowRef } from 'vue'
 import { fetchLocationPreview, type LocationPreview } from '@/api/location'
 import { useConfigStore } from '@/store/configStore'
-import { getThumbnailSrc } from '@/script/utils/thumbnail'
+import { getAdminThumbnailSrc } from '@/script/utils/thumbnail'
 import { tryWithMessageStore } from '@/script/utils/try_catch'
 
 const props = defineProps<{ jobId: string }>()
@@ -72,7 +72,7 @@ onMounted(() => { void load() })
               <v-img
                 v-for="sample in group.samples"
                 :key="sample.id"
-                :src="getThumbnailSrc(sample.id, sample.cacheVersion)"
+                :src="getAdminThumbnailSrc(sample.id, sample.cacheVersion)"
                 :alt="sample.name"
                 :width="54"
                 :height="54"

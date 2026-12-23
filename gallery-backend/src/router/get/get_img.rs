@@ -1,6 +1,8 @@
 use crate::public::constant::storage::get_data_path;
+use crate::public::db::tree::TREE;
 use crate::public::error::{AppError, ErrorKind, ResultExt};
-use crate::public::structure::abstract_data::parse_thumbnail_stem;
+use crate::public::structure::abstract_data::{parse_thumbnail_stem, thumbnail_file_name};
+use crate::public::structure::object::ObjectType;
 use crate::router::{
     AppResult, GuardResult,
     fairing::{
@@ -19,6 +21,42 @@ mod mp4;
 pub enum CompressedFileResponse {
     Video(mp4::Video),
     NamedFile(NamedFile),
+}
+
+#[get("/get/thumbnail/<hash>/<version>")]
+pub async fn thumbnail_preview(_auth: GuardAuth, hash: &str, version: u32) -> AppResult<NamedFile> {
+    if hash.len() != 64 || parse_thumbnail_stem(hash).is_none() {
+        return Err(AppError::new(ErrorKind::InvalidInput, "Invalid media ID"));
+    }
+    let is_available = {
+        let state = TREE
+            .state
+            .read()
+            .map_err(|_| AppError::new(ErrorKind::Internal, "Gallery index unavailable"))?;
+        state
+            .find(hash)
+            .filter(|slot| !state.query.trashed.contains(slot.index()))
+            .and_then(|slot| state.get(slot))
+            .is_some_and(|record| {
+                record.object_type != ObjectType::Album && record.cache_version == version
+            })
+    };
+    if !is_available {
+        return Err(AppError::new(ErrorKind::NotFound, "Thumbnail not found"));
+    }
+
+    let path = get_data_path()
+        .join("object/compressed")
+        .join(&hash[..2])
+        .join(thumbnail_file_name(hash, version));
+    NamedFile::open(path).await.map_err(|error| {
+        let kind = if error.kind() == std::io::ErrorKind::NotFound {
+            ErrorKind::NotFound
+        } else {
+            ErrorKind::IO
+        };
+        AppError::from_err(kind, error.into()).context("Failed to open thumbnail")
+    })
 }
 
 // Native video requests carry the administrator session cookie, including seeks.

@@ -280,6 +280,7 @@ mod tests {
     use crate::public::structure::abstract_data::AbstractData;
     use crate::public::structure::object::{ObjectSchema, ObjectType};
     use crate::public::structure::video::{VideoCombined, VideoMetadata};
+    use crate::router::get::get_img::thumbnail_preview;
     use crate::tasks::actor::reindex::{ReindexJobState, reindex_job_statuses};
     use std::time::Duration;
 
@@ -316,14 +317,18 @@ mod tests {
                 .join("resources/china-boundaries/zhejiang.v1.bin"),
         );
 
+        const FIRST_VIDEO: &str =
+            "1111111111111111111111111111111111111111111111111111111111111111";
+        const SECOND_VIDEO: &str =
+            "2222222222222222222222222222222222222222222222222222222222222222";
         let records = [
-            ("location-video-1", Some("+30.2000+120.2000/")),
-            ("location-video-2", Some("+30.2001+120.2001/")),
-            ("location-video-3", Some("+30.7000+120.7000/")),
-            ("location-video-4", Some("+32.0000+122.0000/")),
-            ("location-video-5", None),
+            (FIRST_VIDEO, Some("+30.2000+120.2000/"), 0),
+            (SECOND_VIDEO, Some("+30.2001+120.2001/"), 2),
+            ("location-video-3", Some("+30.7000+120.7000/"), 0),
+            ("location-video-4", Some("+32.0000+122.0000/"), 0),
+            ("location-video-5", None, 0),
         ]
-        .map(|(name, position)| {
+        .map(|(name, position, version)| {
             let id = arrayvec::ArrayString::<64>::from(name).unwrap();
             let mut metadata = VideoMetadata::new(id, 1, 1, 1, "mov".into());
             metadata.exif_vec.insert("format_name".into(), "mov".into());
@@ -332,11 +337,18 @@ mod tests {
                     .exif_vec
                     .insert("TAG:location".into(), position.into());
             }
-            AbstractData::Video(VideoCombined {
-                object: ObjectSchema::new(id, ObjectType::Video),
-                metadata,
-            })
+            let mut object = ObjectSchema::new(id, ObjectType::Video);
+            object.cache_version = version;
+            AbstractData::Video(VideoCombined { object, metadata })
         });
+        let thumbnails = [
+            records[0].thumbnail_path_for_version(0),
+            records[1].thumbnail_path_for_version(2),
+        ];
+        for path in &thumbnails {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, []).unwrap();
+        }
         TREE.store
             .write(|writer| -> anyhow::Result<()> {
                 for record in &records {
@@ -389,11 +401,7 @@ mod tests {
         );
         assert_eq!(preview.groups[0].count, 2);
         assert_eq!(preview.groups[0].label, "转塘街道 · 拍摄点 1");
-        let location = TREE
-            .store
-            .media_location("location-video-1")
-            .unwrap()
-            .unwrap();
+        let location = TREE.store.media_location(FIRST_VIDEO).unwrap().unwrap();
         assert_eq!(location.areas[0].name, "转塘街道");
         assert_eq!(location.cluster, "转塘街道 · 拍摄点 1");
         assert!(
@@ -425,6 +433,17 @@ mod tests {
         assert_eq!(view.photos.len(), 3);
         assert!(!view.areas[0].rings.is_empty());
         assert_eq!(view.clusters.len(), 2);
+        for (id, version, path) in [
+            (FIRST_VIDEO, 0, &thumbnails[0]),
+            (SECOND_VIDEO, 2, &thumbnails[1]),
+        ] {
+            let photo = view.photos.iter().find(|photo| photo.id == id).unwrap();
+            assert_eq!(photo.cache_version, version);
+            let file = thumbnail_preview(GuardAuth, &photo.id, photo.cache_version)
+                .await
+                .unwrap();
+            assert_eq!(file.path(), path);
+        }
         let filtered = map_view(
             Some(&location.areas[0].id),
             None,

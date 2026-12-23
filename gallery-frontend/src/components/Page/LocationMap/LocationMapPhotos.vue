@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MapPhoto } from '@/api/location'
 import { useConfigStore } from '@/store/configStore'
-import { getThumbnailSrc } from '@/script/utils/thumbnail'
+import { getAdminThumbnailSrc } from '@/script/utils/thumbnail'
 
 defineProps<{ photos: MapPhoto[]; total: number; page: number; pageSize: number; loading: boolean }>()
 const emit = defineEmits<{ page: [page: number] }>()
@@ -29,12 +29,18 @@ const config = useConfigStore('mainId')
           >
             <v-img
               v-if="!config.disableImg"
-              :src="getThumbnailSrc(photo.id, photo.cacheVersion)"
+              :src="getAdminThumbnailSrc(photo.id, photo.cacheVersion)"
               :alt="photo.name"
               :aspect-ratio="1"
               cover
               class="bg-surface-light"
-            />
+            >
+              <template #error>
+                <v-sheet color="transparent" class="d-flex align-center justify-center h-100">
+                  <v-icon icon="mdi-image-off-outline" />
+                </v-sheet>
+              </template>
+            </v-img>
             <v-card-item
               :prepend-icon="photo.mediaType === 'video' ? 'mdi-play-box-outline' : undefined"
               density="compact"

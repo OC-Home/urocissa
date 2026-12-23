@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
-import { latLngBounds, map, polygon, circleMarker, featureGroup, type Map, type FeatureGroup } from 'leaflet'
+import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { latLngBounds, map, polygon, circleMarker, featureGroup, tileLayer, type Map, type FeatureGroup } from 'leaflet'
 import { useTheme } from 'vuetify'
 import 'leaflet/dist/leaflet.css'
 import type { MapArea } from '@/api/location'
@@ -9,6 +9,7 @@ const props = defineProps<{ areas: MapArea[]; selected?: string }>()
 const emit = defineEmits<{ select: [areaId: string] }>()
 const host = useTemplateRef<{ $el: HTMLElement }>('mapHost')
 const theme = useTheme()
+const basemapFailed = shallowRef(false)
 let leaflet: Map | undefined
 let layer: FeatureGroup | undefined
 let resizeObserver: ResizeObserver | undefined
@@ -53,6 +54,12 @@ onMounted(() => {
     attributionControl: false,
     scrollWheelZoom: false
   })
+  tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    referrerPolicy: 'strict-origin'
+  })
+    .on('loading', () => { basemapFailed.value = false })
+    .on('tileerror', () => { basemapFailed.value = true })
+    .addTo(leaflet)
   layer = featureGroup().addTo(leaflet)
   resizeObserver = new ResizeObserver(() => leaflet?.invalidateSize())
   resizeObserver.observe(element)
@@ -88,9 +95,17 @@ onBeforeUnmount(() => {
         rel="noopener noreferrer"
         variant="text"
         size="small"
-        text="© OpenStreetMap"
+        text="© OpenStreetMap 贡献者"
       />
     </v-card-actions>
+    <v-alert
+      v-if="basemapFailed"
+      type="warning"
+      variant="tonal"
+      density="compact"
+      class="ma-2"
+      text="部分底图加载失败，仍可查看拍摄地点。"
+    />
   </v-card>
 </template>
 
