@@ -351,6 +351,7 @@ fn filter_items(
     resolved_share_option: Option<&ResolvedShare>,
     locate_option: Option<&String>,
     sort_order: GallerySortOrder,
+    random_seed: Option<u32>,
 ) -> Result<(PendingTreeSnapshot, Option<usize>), AppError> {
     let filter_items_start_time = Instant::now();
 
@@ -405,7 +406,17 @@ fn filter_items(
         } else {
             collect_random_chunk(tree_guard.order.as_slice())
         };
-        matches.shuffle(&mut rand::rng());
+        if let Some(seed) = random_seed {
+            // Keep survivors in the same relative order across album edits.
+            matches.sort_unstable_by_key(|slot_ref| {
+                let mut hasher = DefaultHasher::new();
+                seed.hash(&mut hasher);
+                slot_ref.raw().hash(&mut hasher);
+                (hasher.finish(), slot_ref.raw())
+            });
+        } else {
+            matches.shuffle(&mut rand::rng());
+        }
 
         crate::perf_timing!(
             "prefetch.filter_items",
@@ -622,6 +633,7 @@ fn execute_prefetch_logic(
     locate_option: Option<&String>,
     mut resolved_share_option: Option<ResolvedShare>,
     sort_order: GallerySortOrder,
+    random_seed: Option<u32>,
 ) -> Result<Json<PrefetchReturn>, AppError> {
     // Start timer
     let start_time = Instant::now();
@@ -642,6 +654,7 @@ fn execute_prefetch_logic(
         resolved_share_option.as_ref(),
         locate_option,
         sort_order,
+        random_seed,
     )?;
 
     // Step 6: Insert data into TREE_SNAPSHOT
@@ -682,7 +695,7 @@ fn constrain_query_to_share(
 }
 
 #[post(
-    "/get/prefetch?<locate>&<sort>",
+    "/get/prefetch?<locate>&<sort>&<random_seed>",
     format = "json",
     data = "<query_data>"
 )]
@@ -691,6 +704,7 @@ pub async fn prefetch(
     query_data: Option<Json<Expression>>,
     locate: Option<String>,
     sort: Option<String>,
+    random_seed: Option<u32>,
 ) -> AppResult<Json<PrefetchReturn>> {
     let auth_guard = auth_guard?;
     // Combine album filter (if any) with the client‑supplied query.
@@ -713,6 +727,7 @@ pub async fn prefetch(
             locate.as_ref(),
             resolved_share_option,
             sort_order,
+            random_seed,
         )
     })
     .await

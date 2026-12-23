@@ -45,10 +45,10 @@ void thumbnailBlobCache.cleanupLegacy()
 
 const handler = createHandler<typeof toImgWorker>({
   async processSmallImage(event: ProcessSmallImagePayload) {
+    const { index, hash, cacheVersion } = event
+    const controller = new AbortController()
+    controllerMap.set(index, controller)
     try {
-      const controller = new AbortController()
-      controllerMap.set(event.index, controller)
-
       // Layer 1 + 2: worker memory and disk-persistent Cache Storage.
       let blob = await thumbnailBlobCache.get(event.hash, event.cacheVersion)
 
@@ -78,7 +78,6 @@ const handler = createHandler<typeof toImgWorker>({
         void thumbnailBlobCache.put(event.hash, event.cacheVersion, blob)
       }
 
-      controllerMap.delete(event.index)
       const converted = await resizeThumbnailBlob(
         blob,
         event.width,
@@ -88,12 +87,14 @@ const handler = createHandler<typeof toImgWorker>({
       )
 
       const objectUrl = URL.createObjectURL(converted)
-      postToMainImg.smallImageProcessed({ index: event.index, url: objectUrl })
+      postToMainImg.smallImageProcessed({ index, hash, cacheVersion, url: objectUrl })
     } catch (error) {
       if (axios.isCancel(error)) return
       // Purge potentially corrupt blob from caches so the next attempt re-fetches
       void thumbnailBlobCache.purge(event.hash, event.cacheVersion)
       console.error(error)
+    } finally {
+      if (controllerMap.get(index) === controller) controllerMap.delete(index)
     }
   },
 
@@ -135,7 +136,7 @@ const handler = createHandler<typeof toImgWorker>({
       const orientedImgBlob = await offscreenCanvas.convertToBlob()
       const objectUrl = URL.createObjectURL(orientedImgBlob)
 
-      postToMainImg.imageProcessed({ index: event.index, url: objectUrl })
+      postToMainImg.imageProcessed({ index: event.index, hash: event.hash, cacheVersion: event.cacheVersion, url: objectUrl })
     } catch (error) {
       // Purge potentially corrupt blob from caches so the next attempt re-fetches
       void thumbnailBlobCache.purge(event.hash, event.cacheVersion)

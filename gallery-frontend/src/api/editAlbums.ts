@@ -1,5 +1,7 @@
 import { useMessageStore } from '@/store/messageStore'
 import { usePrefetchStore } from '@/store/prefetchStore'
+import { useAlbumStore } from '@/store/albumStore'
+import { useCollectionReloadStore } from '@/store/collectionReloadStore'
 import { IsolationId } from '@/type/types'
 import axios from 'axios'
 import { tryWithMessageStore } from '@/script/utils/try_catch'
@@ -16,6 +18,7 @@ export async function editAlbums(
   isolationId: IsolationId,
   requireMedia = false
 ): Promise<boolean> {
+  if (addAlbumsArray.length === 0 && removeAlbumsArray.length === 0) return true
   const prefetchStore = usePrefetchStore(isolationId)
   const timestamp = prefetchStore.timestamp
   const messageStore = useMessageStore('mainId')
@@ -55,5 +58,7 @@ export async function editAlbums(
       data.albums = data.albums.filter((albumId) => !removeAlbumsArray.includes(albumId))
     })
   }
+  useCollectionReloadStore('mainId').requestGalleryMutationRefresh()
+  void useAlbumStore('mainId').refreshAlbums()
   return true
 }

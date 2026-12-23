@@ -1,4 +1,5 @@
 import { useImgStore } from '@/store/imgStore'
+import { useDataStore } from '@/store/dataStore'
 import { createHandler } from 'typesafe-agent-events'
 import { fromImgWorker } from '@/worker/workerApi'
 import { IsolationId, MessageColor } from '@type/types'
@@ -9,15 +10,30 @@ const workerHandlerMap = new Map<Worker, (e: MessageEvent) => void>()
 
 export function handleImgWorker(imgWorker: Worker, isolationId: IsolationId) {
   const imgStore = useImgStore(isolationId)
+  const dataStore = useDataStore(isolationId)
   const messageStore = useMessageStore('mainId')
   const redirectionStore = useRedirectionStore('mainId')
 
+  function matchesCurrentResource(index: number, hash: string, cacheVersion: number): boolean {
+    const item = dataStore.data.get(index)
+    const currentHash = item?.type === 'album' ? item.cover : item?.id
+    return currentHash === hash && item?.cacheVersion === cacheVersion
+  }
+
   const handler = createHandler<typeof fromImgWorker>({
-    smallImageProcessed({ index, url }) {
+    smallImageProcessed({ index, url, hash, cacheVersion }) {
+      if (!matchesCurrentResource(index, hash, cacheVersion)) {
+        URL.revokeObjectURL(url)
+        return
+      }
       imgStore.setThumbnailUrl(index, url)
       publishThumbnailElement(isolationId, index, url)
     },
-    imageProcessed({ index, url }) {
+    imageProcessed({ index, url, hash, cacheVersion }) {
+      if (!matchesCurrentResource(index, hash, cacheVersion)) {
+        URL.revokeObjectURL(url)
+        return
+      }
       imgStore.setOriginalUrl(index, url)
     },
     unauthorized: async () => {

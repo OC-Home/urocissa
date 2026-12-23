@@ -29,6 +29,8 @@ import ProcessingChip from './FunctionalComponent/ProcessingChip'
 
 interface RenderTile {
   key: string
+  resourceId?: string
+  imageSource: string
   index: number
   favorite: boolean
   pending: boolean
@@ -59,34 +61,40 @@ const workerStore = useWorkerStore(props.isolationId)
 const locationStore = useLocationStore(props.isolationId)
 const isScrolling = useRowScrollActivity()
 const row = toRef(props, 'row')
+let renderedSnapshot = prefetchStore.snapshotRevision
+watch([row, () => prefetchStore.snapshotRevision], ([, revision]) => {
+  renderedSnapshot = revision
+  hoveredIndex.value = null
+})
 const imagesDisabled = computed(() => configStore.disableImg)
 const { dataStore, imgStore } = useRowMediaRequests(row, props.isolationId, imagesDisabled)
-const vThumbnailSrc: ObjectDirective<HTMLImageElement, number> = {
+const vThumbnailSrc: ObjectDirective<HTMLImageElement, RenderTile> = {
   mounted(element, binding) {
     registerThumbnailElement(
       props.isolationId,
-      binding.value,
+      binding.value.index,
       element,
-      imgStore.imgUrl.get(binding.value)
+      imgStore.imgUrl.get(binding.value.index)
     )
   },
   updated(element, binding) {
-    if (binding.oldValue === binding.value) {
+    if (binding.oldValue?.index === binding.value.index &&
+        binding.oldValue.imageSource === binding.value.imageSource) {
       return
     }
 
     if (binding.oldValue !== null) {
-      unregisterThumbnailElement(props.isolationId, binding.oldValue, element)
+      unregisterThumbnailElement(props.isolationId, binding.oldValue.index, element)
     }
     registerThumbnailElement(
       props.isolationId,
-      binding.value,
+      binding.value.index,
       element,
-      imgStore.imgUrl.get(binding.value)
+      imgStore.imgUrl.get(binding.value.index)
     )
   },
   unmounted(element, binding) {
-    unregisterThumbnailElement(props.isolationId, binding.value, element)
+    unregisterThumbnailElement(props.isolationId, binding.value.index, element)
   }
 }
 const hoveredIndex = shallowRef<number | null>(null)
@@ -100,7 +108,6 @@ const mobile = configStore.isMobile
 const { handleClick } = useHandleClick(router, route, props.isolationId)
 
 const tiles = computed<RenderTile[]>(() => {
-  const timestamp = prefetchStore.timestamp
   const disableImg = imagesDisabled.value
   const showFilenameChip = constStore.showFilenameChip
   const editModeOn = collectionStore.editModeOn
@@ -141,7 +148,9 @@ const tiles = computed<RenderTile[]>(() => {
       `thumbnail-image ${mobile ? 'mobile-small-image' : 'desktop-small-image'} ` +
       `w-100 h-100 position-absolute${hasBorder ? ' thumbnail-image--album' : ''}`
     const tile = {
-      key: `${props.row.start}-${subIndex}-${timestamp}`,
+      key: abstractData?.id ?? `placeholder-${index}`,
+      resourceId: abstractData?.id,
+      imageSource: `${abstractData?.type === 'album' ? abstractData.cover : abstractData?.id}-${abstractData?.cacheVersion}`,
       index,
       favorite: abstractData?.isFavorite === true && route.meta.baseName !== 'share',
       pending: isMedia && abstractData.pending,
@@ -379,6 +388,7 @@ onBeforeUnmount(() => {
   })
   highlightTimers.clear()
 
+  if (renderedSnapshot !== prefetchStore.snapshotRevision) return
   for (let abortIndex = props.row.start; abortIndex <= props.row.end; abortIndex++) {
     const workerIndex = abortIndex % constStore.concurrencyNumber
     if (workerStore.postToImgWorkerList !== undefined) {
@@ -421,6 +431,8 @@ onBeforeUnmount(() => {
       v-for="tile in tiles"
       :key="tile.key"
       v-memo="[
+        tile.index,
+        tile.imageSource,
         tile.tileClass,
         tile.tileStyle,
         tile.thumbnailClass,
@@ -434,6 +446,7 @@ onBeforeUnmount(() => {
       ]"
       data-testid="gallery-item"
       :data-item-index="tile.index"
+      :data-resource-id="tile.resourceId"
       role="button"
       aria-label="打开媒体"
       :class="tile.tileClass"
@@ -469,7 +482,7 @@ onBeforeUnmount(() => {
       />
       <img
         v-else
-        v-thumbnail-src="tile.index"
+        v-thumbnail-src="tile"
         data-testid="open-item"
         :class="tile.thumbnailClass"
         :data-item-index="tile.index"

@@ -8,6 +8,7 @@ import type { SelectionInput } from '@/type/selection'
 import { normalizeSelection } from '@/type/selection'
 import { selectedCachedResourceIds, updateCachedResource } from './routeResourceCache'
 import { useDataStore } from '@/store/dataStore'
+import { useCollectionReloadStore } from '@/store/collectionReloadStore'
 
 export async function createNonEmptyAlbum(
   elementsIndex: SelectionInput,
@@ -46,6 +47,7 @@ export async function createNonEmptyAlbum(
         if (data.type !== 'album' && !data.albums.includes(newAlbumId)) data.albums.push(newAlbumId)
       })
     }
+    useCollectionReloadStore('mainId').requestGalleryMutationRefresh()
     await albumStore.refreshAlbums()
     return newAlbumId
   })
@@ -65,6 +67,7 @@ export async function createEmptyAlbum(): Promise<string | undefined> {
     messageStore.success('已创建相册。')
 
     const newAlbumId = response.data
+    useCollectionReloadStore('mainId').requestGalleryMutationRefresh()
     await albumStore.refreshAlbums()
     return newAlbumId
   })
@@ -98,5 +101,6 @@ export async function editTitle(
     updateCachedResource(id, (data) => {
       if (data.type === 'album') data.title = title
     })
+    useCollectionReloadStore('mainId').requestGalleryMutationRefresh()
   }
 }

@@ -11,6 +11,7 @@ export const usePrefetchStore = (isolationId: IsolationId) =>
   defineStore('prefetchStore' + isolationId, {
     state: (): {
       snapshotRevision: number
+      renderRevision: number
       refreshing: boolean
       loadFailed: boolean
       groupByDay: boolean
@@ -26,6 +27,7 @@ export const usePrefetchStore = (isolationId: IsolationId) =>
       updateFetchRowTrigger: boolean
     } => ({
       snapshotRevision: 0,
+      renderRevision: 0,
       refreshing: false,
       loadFailed: false,
       groupByDay: false,

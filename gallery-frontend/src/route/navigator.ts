@@ -1,4 +1,3 @@
-import { useCollectionReloadStore } from '@/store/collectionReloadStore'
 import type { Router } from 'vue-router'
 
 export async function navigateToAlbum(
@@ -6,11 +5,7 @@ export async function navigateToAlbum(
   router: Router
 ): ReturnType<Router['push']> {
   const albumPath = `/albums/view/${albumId}/read`
-
-  if (router.currentRoute.value.fullPath.startsWith('/albums')) {
-    const collectionReloadStore = useCollectionReloadStore('mainId')
-    collectionReloadStore.requestMainCollectionReload()
-  }
-
-  return router.push({ path: albumPath })
+  const route = router.currentRoute.value
+  const query = route.meta.baseName === 'albums' ? { search: route.query.search } : {}
+  return router.push({ path: albumPath, query })
 }

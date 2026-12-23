@@ -30,6 +30,7 @@ export type ScrollSyncReason =
   | 'scrollbar'
   | 'resize'
   | 'collection-reset'
+  | 'collection-mutation'
   | 'external'
 
 export interface HybridScrollOptions {

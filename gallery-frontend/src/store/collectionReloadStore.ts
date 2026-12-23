@@ -11,9 +11,11 @@ export const useCollectionReloadStore = (isolationId: IsolationId) =>
     state: (): {
       mainCollectionReload: number
       subCollectionReload: number
+      galleryMutation: number
     } => ({
       mainCollectionReload: 0,
-      subCollectionReload: 0
+      subCollectionReload: 0,
+      galleryMutation: 0
     }),
     actions: {
       requestMainCollectionReload() {
@@ -21,6 +23,9 @@ export const useCollectionReloadStore = (isolationId: IsolationId) =>
       },
       requestSubCollectionReload() {
         this.subCollectionReload += 1
+      },
+      requestGalleryMutationRefresh() {
+        this.galleryMutation += 1
       }
     }
   })()

@@ -42,9 +42,8 @@ import SelectInverse from '@Menu/MenuButton/BtnSelectInverse.vue'
 import HomeBarTemplate from '@/components/NavBar/HomeBars/HomeBarTemplate.vue'
 import { GalleryAlbum } from '@type/types'
 import { useModalStore } from '@/store/modalStore'
-import { useCollectionReloadStore } from '@/store/collectionReloadStore'
 import { ref, watchEffect } from 'vue'
-import axios from 'axios'
+import { editAlbums } from '@/api/editAlbums'
 import { refreshAlbumMetadata } from '@utils/refreshAlbumMetadata'
 import { useRoute } from 'vue-router'
 
@@ -54,35 +53,20 @@ const props = defineProps<{
 const collectionStore = useCollectionStore('tempId')
 const prefetchStore = usePrefetchStore('tempId')
 const modalStore = useModalStore('mainId')
-const collectionReloadStore = useCollectionReloadStore('mainId')
 const route = useRoute()
 
 const waiting = ref(false)
 
 const submit = async () => {
   waiting.value = true
-  const timestamp = prefetchStore.timestamp
-  if (timestamp !== null) {
-    await axios.put('/put/edit_album', {
-      selection: collectionStore.descriptor(),
-      addAlbumsArray: [props.album.id],
-      removeAlbumsArray: [],
-      timestamp: timestamp
-    })
-
-    console.log('Successfully edited albums.')
-
+  try {
+    const saved = await editAlbums(collectionStore.descriptor(), [props.album.id], [], 'tempId')
+    if (!saved) return
     modalStore.showHomeTempModal = false
-    waiting.value = false
-
     const albumId = route.params.hash
-
-    if (typeof albumId !== 'string') {
-      return
-    }
-
-    await refreshAlbumMetadata(albumId)
-    collectionReloadStore.requestSubCollectionReload()
+    if (typeof albumId === 'string') await refreshAlbumMetadata(albumId)
+  } finally {
+    waiting.value = false
   }
 }
 watchEffect(() => {

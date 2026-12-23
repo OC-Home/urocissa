@@ -281,6 +281,80 @@ describe('reactive collection prefetch', () => {
     expect(useTokenStore('mainId').timestampToken).toBe('renewed')
   })
 
+  it('stages mutations against the active query without resetting the rendered collection', async () => {
+    const staged = deferred<() => void>()
+    const filter = ref('album-filter')
+    const mutationTrigger = ref(0)
+    const route = reactive({
+      query: { sort: 'random' }, params: {}, meta: { level: 1, baseName: 'home' }
+    }) as unknown as RouteLocationNormalizedLoadedGeneric
+    const reset = vi.fn()
+    const apply = vi.fn()
+    const prepareMutation = vi.fn().mockReturnValue(staged.promise)
+    prefetchMock.mockResolvedValueOnce(snapshot(1)).mockResolvedValueOnce(snapshot(2, 0))
+
+    scope.run(() => {
+      usePrefetch(filter, ref(1200), route, 'mainId', {
+        beforeSnapshotChange: reset,
+        mutationTrigger,
+        getMutationAnchor: () => 'visible-item',
+        prepareMutation
+      })
+    })
+    await vi.advanceTimersByTimeAsync(100)
+    const store = usePrefetchStore('mainId')
+
+    // A reader can use its own sort without changing the background gallery.
+    route.meta.level = 3
+    route.query.sort = 'ascending'
+    mutationTrigger.value += 1
+    await vi.advanceTimersByTimeAsync(100)
+    const initialOptions = prefetchMock.mock.calls[0]?.[4] as { randomSeed: number }
+    const requestOptions = prefetchMock.mock.calls[1]?.[4] as { signal: AbortSignal }
+    expect(prefetchMock).toHaveBeenNthCalledWith(
+      2, 'album-filter', '', 'random', 'visible-item',
+      { randomSeed: initialOptions.randomSeed, signal: requestOptions.signal }
+    )
+    expect(prepareMutation).toHaveBeenCalledWith(snapshot(2, 0), 'visible-item', requestOptions.signal)
+    expect(store.timestamp).toBe(1)
+    expect(store.refreshing).toBe(true)
+    staged.resolve(apply)
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(reset).toHaveBeenCalledOnce()
+    expect(apply).toHaveBeenCalledOnce()
+    expect(store).toMatchObject({
+      timestamp: 2, locateTo: null, snapshotRevision: 2, renderRevision: 1, refreshing: false
+    })
+  })
+
+  it('discards staged mutation data when the user changes the filter', async () => {
+    const staged = deferred<() => void>()
+    const filter = ref('initial')
+    const mutationTrigger = ref(0)
+    const route = reactive({
+      query: {}, params: {}, meta: { level: 1, baseName: 'home' }
+    }) as unknown as RouteLocationNormalizedLoadedGeneric
+    const apply = vi.fn()
+    const prepareMutation = vi.fn().mockReturnValue(staged.promise)
+    prefetchMock.mockResolvedValueOnce(snapshot(1)).mockResolvedValueOnce(snapshot(2))
+      .mockResolvedValueOnce(snapshot(3))
+
+    scope.run(() => {
+      usePrefetch(filter, ref(1200), route, 'mainId', { mutationTrigger, prepareMutation })
+    })
+    await vi.advanceTimersByTimeAsync(100)
+    mutationTrigger.value += 1
+    await vi.advanceTimersByTimeAsync(100)
+    filter.value = 'new-filter'
+    await vi.advanceTimersByTimeAsync(100)
+    staged.resolve(apply)
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(apply).not.toHaveBeenCalled()
+    expect(usePrefetchStore('mainId')).toMatchObject({ timestamp: 3, renderRevision: 2 })
+  })
+
   it('invalidates the visible snapshot when a throttled query request starts', async () => {
     const throttledRequest = deferred<PrefetchReturn>()
     const filter = ref<string | null>('old-filter')

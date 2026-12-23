@@ -65,7 +65,10 @@ export function selectedCachedResourceIds(
   return [...ids]
 }
 
-export function clearCachedResource(resourceId: string): Set<CollectionIsolationId> {
+export function clearCachedResource(
+  resourceId: string,
+  { deferGalleryRemoval = false } = {}
+): Set<CollectionIsolationId> {
   const affectedCollections = new Set<CollectionIsolationId>()
   for (const isolationId of allResourceIsolationIds) {
     if (isolationId === 'detailId' || isolationId === 'subDetailId') {
@@ -80,6 +83,7 @@ export function clearCachedResource(resourceId: string): Set<CollectionIsolation
     const index = dataStore.hashMapData.get(resourceId)
     if (index === undefined) continue
     if (!isRouteResourceIsolation(isolationId)) affectedCollections.add(isolationId)
+    if (deferGalleryRemoval && (isolationId === 'mainId' || isolationId === 'subId')) continue
     dataStore.hashMapData.delete(resourceId)
     dataStore.data.delete(index)
     dataStore.batchFetched.delete(index)

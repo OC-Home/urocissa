@@ -43,6 +43,7 @@ export function handleDataWorkerReturn(dataWorker: Worker, isolationId: Isolatio
 
   const handler = createHandler<typeof fromDataWorker>({
     returnData: (payload) => {
+      if (payload.timestamp !== prefetchStore.timestamp) return
       const slicedDataArray: SlicedData[] = payload.slicedDataArray
       slicedDataArray.forEach(({ index, data, hashToken, hashTokenExpiresAt }) => {
         dataStore.data.set(index, data)

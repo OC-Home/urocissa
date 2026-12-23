@@ -16,11 +16,19 @@ import { RouteLocationNormalizedLoadedGeneric } from 'vue-router'
 import type { GallerySortOrder } from '@type/types'
 import { parseGallerySortOrder } from '@/script/utils/gallerySort'
 import { consumeInitialMainLocateOverride } from '@/route/initialRouteLocate'
+import { useMessageStore } from '@/store/messageStore'
 
 interface UsePrefetchOptions {
   onRequestStart?: () => void
   beforeSnapshotChange?: () => void
   reloadTrigger?: Readonly<Ref<unknown>>
+  mutationTrigger?: Readonly<Ref<number>>
+  getMutationAnchor?: () => string | null
+  prepareMutation?: (
+    result: PrefetchReturn,
+    anchor: string | null,
+    signal: AbortSignal
+  ) => Promise<() => void>
 }
 
 export function usePrefetch(
@@ -35,21 +43,25 @@ export function usePrefetch(
       (isolationId === 'subId' && route.meta.level >= 3) ||
       (isolationId === 'mainId' && route.meta.level < 3)
   )
-  const priorityId = computed(() =>
-    queryAppliesToCollection.value && typeof route.query.priority_id === 'string'
-      ? route.query.priority_id
-      : ''
-  )
-  const sortOrder = computed<GallerySortOrder>(() =>
-    queryAppliesToCollection.value
-      ? parseGallerySortOrder(route.query.sort)
-      : 'descending'
-  )
-  const queryLocate = computed(() =>
-    queryAppliesToCollection.value && typeof route.query.locate === 'string'
-      ? route.query.locate
-      : null
-  )
+  const query = computed((previous?: {
+    baseName: string
+    priority: string
+    sort: GallerySortOrder
+    locate: string | null
+  }) => {
+    const baseName = route.meta.baseName
+    if (queryAppliesToCollection.value) {
+      return {
+        baseName,
+        priority: typeof route.query.priority_id === 'string' ? route.query.priority_id : '',
+        sort: parseGallerySortOrder(route.query.sort),
+        locate: typeof route.query.locate === 'string' ? route.query.locate : null
+      }
+    }
+    // The parent gallery stays mounted while the reader owns these query keys.
+    if (previous?.baseName === baseName) return previous
+    return { baseName, priority: '', sort: 'descending', locate: null } as const
+  })
 
   // Watch the values that define the collection request, not an aggregate
   // object. Vue compares multi-source watch values individually, so moving
@@ -60,31 +72,78 @@ export function usePrefetch(
     WatchSource<string>,
     WatchSource<GallerySortOrder>,
     WatchSource<string | null>,
-    WatchSource<unknown>
+    WatchSource<unknown>,
+    WatchSource<number | undefined>
   ] = [
     () => windowWidth.value > 0,
     () => filterJsonString.value,
-    priorityId,
-    sortOrder,
-    queryLocate,
-    () => options.reloadTrigger?.value
+    () => query.value.priority,
+    () => query.value.sort,
+    () => query.value.locate,
+    () => options.reloadTrigger?.value,
+    () => options.mutationTrigger?.value
   ]
 
   let generation = 0
   let disposed = false
+  let mutationRequest: AbortController | undefined
+  let committedRequest: readonly unknown[] | undefined
+  let committedRandomSeed: number | undefined
   const stopGenerationWatcher = watch(
     requestSources,
     () => {
       generation += 1
+      mutationRequest?.abort()
     },
     { flush: 'sync' }
   )
 
   const stopWatcher = watchDebounced(
     requestSources,
-    async ([widthReady, currentFilter, currentPriorityId, currentSortOrder, currentQueryLocate]) => {
+    async (sources) => {
+      const [widthReady, currentFilter, currentPriorityId, currentSortOrder, currentQueryLocate] = sources
       if (widthReady) {
         const requestGeneration = generation
+        const store = usePrefetchStore(isolationId)
+        const isCurrent = () => !disposed && requestGeneration === generation
+        const incremental = options.prepareMutation !== undefined &&
+          store.timestamp !== null && !store.loadFailed &&
+          committedRequest !== undefined &&
+          sources.slice(1, -1).every((value, index) => value === committedRequest?.[index + 1]) &&
+          sources[6] !== committedRequest[6]
+
+        if (incremental && options.prepareMutation) {
+          const request = new AbortController()
+          mutationRequest = request
+          store.refreshing = true
+          try {
+            const anchor = options.getMutationAnchor?.() ?? null
+            const result = await prefetch(
+              currentFilter, currentPriorityId, currentSortOrder, anchor,
+              { signal: request.signal, randomSeed: committedRandomSeed }
+            )
+            if (!isCurrent()) return
+            const apply = await options.prepareMutation(result, anchor, request.signal)
+            if (!isCurrent()) return
+            syncStoreFromPrefetch(result, isolationId, null, true)
+            apply()
+            store.updateFetchRowTrigger = !store.updateFetchRowTrigger
+            committedRequest = sources
+            void fetchScrollbar(isolationId).catch((error: unknown) => {
+              console.error('Gallery scrollbar refresh failed', error)
+            })
+          } catch (error) {
+            if (isCurrent()) {
+              useMessageStore('mainId').error('相册已更新，但图库同步失败。')
+              console.error('Gallery mutation refresh failed', error)
+            }
+          } finally {
+            if (mutationRequest === request) mutationRequest = undefined
+            if (isCurrent()) store.refreshing = false
+          }
+          return
+        }
+
         let locate: string | null = null
 
         // add locate to query string if user enter view page directly
@@ -105,11 +164,12 @@ export function usePrefetch(
           locate = currentQueryLocate
         }
 
-        const store = usePrefetchStore(isolationId)
         store.locateResolution = null
         options.onRequestStart?.()
         store.refreshing = true
-        const isCurrent = () => !disposed && requestGeneration === generation
+        const randomSeed = currentSortOrder === 'random' && options.prepareMutation !== undefined
+          ? Math.trunc(Math.random() * 2 ** 32)
+          : undefined
         try {
           await Promise.all([
             processConfigChain(isolationId),
@@ -121,9 +181,14 @@ export function usePrefetch(
               isolationId,
               route,
               isCurrent,
-              options.beforeSnapshotChange
+              options.beforeSnapshotChange,
+              randomSeed
             )
           ])
+          if (isCurrent()) {
+            committedRequest = sources
+            committedRandomSeed = randomSeed
+          }
         } catch (error) {
           if (isCurrent()) {
             options.beforeSnapshotChange?.()
@@ -141,6 +206,7 @@ export function usePrefetch(
   onScopeDispose(() => {
     disposed = true
     generation += 1
+    mutationRequest?.abort()
     stopGenerationWatcher()
     stopWatcher()
   })
@@ -167,10 +233,13 @@ async function processPrefetchChain(
   isolationId: IsolationId,
   route: RouteLocationNormalizedLoadedGeneric,
   isCurrent: () => boolean,
-  beforeSnapshotChange?: () => void
+  beforeSnapshotChange?: () => void,
+  randomSeed?: number
 ) {
   // 1. Fetch main data (Critical step)
-  const prefetchReturn = await prefetch(filterJsonString, priorityId, sortOrder, locate)
+  const prefetchReturn = randomSeed === undefined
+    ? await prefetch(filterJsonString, priorityId, sortOrder, locate)
+    : await prefetch(filterJsonString, priorityId, sortOrder, locate, { randomSeed })
 
   // Query-only navigations can start a newer request without unmounting the
   // reader. Never let an older response replace that newer snapshot.
@@ -233,7 +302,8 @@ async function processPrefetchChain(
 function syncStoreFromPrefetch(
   prefetchReturn: PrefetchReturn,
   isolationId: IsolationId,
-  locateResolution: LocateResolution | null
+  locateResolution: LocateResolution | null,
+  incremental = false
 ) {
   const prefetchStore = usePrefetchStore(isolationId)
   const initializedStore = useInitializedStore(isolationId)
@@ -245,11 +315,12 @@ function syncStoreFromPrefetch(
   shareStore.resolvedShare = resolvedShare
   prefetchStore.timestamp = prefetch.timestamp
   prefetchStore.snapshotRevision += 1
+  if (!incremental) prefetchStore.renderRevision += 1
 
   prefetchStore.updateVisibleRowTrigger = !prefetchStore.updateVisibleRowTrigger
   prefetchStore.calculateLength(prefetch.dataLength)
   prefetchStore.locateResolution = locateResolution
-  prefetchStore.locateTo = prefetch.locateTo
+  prefetchStore.locateTo = incremental ? null : prefetch.locateTo
   tokenStore.timestampToken = token
 
   initializedStore.initialized = true

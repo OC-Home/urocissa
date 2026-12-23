@@ -20,6 +20,7 @@ export async function fetchRowInWorker(index: number, isolationId: IsolationId) 
   const queueStore = useQueueStore(isolationId)
   const tokenStore = useTokenStore(isolationId)
   const constStore = useConstStore('mainId')
+  const snapshot = prefetchStore.snapshotRevision
   if (prefetchStore.rowLength === 0) {
     return // No data to fetch
   }
@@ -35,6 +36,7 @@ export async function fetchRowInWorker(index: number, isolationId: IsolationId) 
   }
 
   await tokenStore.refreshTimestampTokenIfExpired()
+  if (snapshot !== prefetchStore.snapshotRevision || queueStore.row.has(index)) return
 
   const timestampToken = tokenStore.timestampToken
 

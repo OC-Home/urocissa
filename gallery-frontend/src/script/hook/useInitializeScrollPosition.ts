@@ -25,7 +25,7 @@ export function useInitializeScrollPosition(
   const locationStore = useLocationStore(isolationId)
 
   watch(
-    [() => initializedStore.initialized, () => prefetchStore.snapshotRevision],
+    [() => initializedStore.initialized, () => prefetchStore.renderRevision],
     async ([initialized]) => {
       const imageContainer = imageContainerRef.value
       if (imageContainer === null || !initialized) return

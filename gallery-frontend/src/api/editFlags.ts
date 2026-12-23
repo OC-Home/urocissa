@@ -1,6 +1,8 @@
 import { useMessageStore } from '@/store/messageStore'
 import { useDataStore } from '@/store/dataStore'
 import { usePrefetchStore } from '@/store/prefetchStore'
+import { useCollectionReloadStore } from '@/store/collectionReloadStore'
+import { useAlbumStore } from '@/store/albumStore'
 import { IsolationId, type EnrichedUnifiedData } from '@/type/types'
 import axios from 'axios'
 import { tryWithMessageStore } from '@/script/utils/try_catch'
@@ -87,7 +89,13 @@ export async function editFlags(
     return true
   })
 
-  if (succeeded === true) return
+  if (succeeded === true) {
+    if (flags.isTrashed !== undefined) {
+      useCollectionReloadStore('mainId').requestGalleryMutationRefresh()
+      void useAlbumStore('mainId').refreshAlbums()
+    }
+    return
+  }
   for (const [index, previous] of previousFlags) {
     const data = dataStore.data.get(index)
     if (data === undefined) continue

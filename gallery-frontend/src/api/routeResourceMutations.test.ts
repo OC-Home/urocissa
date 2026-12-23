@@ -104,4 +104,12 @@ describe('route resource mutation cache synchronization', () => {
     expect(useDataStore('mainId').data.size).toBe(0)
     expect(useDataStore('detailId').data.size).toBe(0)
   })
+
+  it('can keep the deleted tile mounted until the new gallery window is ready', () => {
+    const affected = clearCachedResource(ID, { deferGalleryRemoval: true })
+
+    expect(affected).toEqual(new Set(['mainId']))
+    expect(useDataStore('mainId').data.get(0)?.id).toBe(ID)
+    expect(useDataStore('detailId').data.size).toBe(0)
+  })
 })

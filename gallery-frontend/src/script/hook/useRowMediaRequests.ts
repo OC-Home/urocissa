@@ -51,7 +51,7 @@ export function useRowMediaRequests(
   let generation = 0
 
   watch(
-    [() => row.value.start, () => row.value.end, () => prefetchStore.timestamp],
+    [() => row.value.start, () => row.value.end, () => prefetchStore.snapshotRevision],
     () => {
       generation += 1
     },
@@ -59,7 +59,7 @@ export function useRowMediaRequests(
   )
 
   const pendingImageRequests = computed(() => {
-    void prefetchStore.timestamp
+    void prefetchStore.snapshotRevision
     if (imagesDisabled.value) {
       return []
     }

@@ -33,6 +33,7 @@ import { useAlbumStore } from '@/store/albumStore'
 import { useConstStore } from '@/store/constStore'
 import { useScrollbarStore } from '@/store/scrollbarStore'
 import { useTokenStore } from '@/store/tokenStore'
+import { useGalleryMutation } from '@/script/hook/useGalleryMutation'
 
 const props = defineProps<{
   isolationId: IsolationId
@@ -186,6 +187,13 @@ const reloadTrigger = computed(() =>
     ? collectionReloadStore.mainCollectionReload
     : collectionReloadStore.subCollectionReload
 )
+const mutationTrigger = computed(() => collectionReloadStore.galleryMutation)
+const galleryMutation = useGalleryMutation(
+  props.isolationId,
+  imageContainerRef,
+  effectiveScrollTop,
+  () => synchronizeLogicalPosition('collection-mutation')
+)
 
 const scrollDebugAttributes = computed(() => {
   if (!import.meta.env.DEV) return {}
@@ -200,6 +208,7 @@ const scrollDebugAttributes = computed(() => {
 })
 
 function resetCollectionSnapshot(): void {
+  galleryMutation.clearTransition()
   if (workerStore.worker !== null || workerStore.imgWorker.length > 0) {
     workerStore.terminateWorker()
   }
@@ -229,6 +238,13 @@ usePrefetch(filterJsonString, windowWidth, route, props.isolationId, {
   ...(props.isolationId === 'mainId' && route.meta.baseName !== 'share'
     ? { beforeSnapshotChange: resetCollectionSnapshot }
     : { onRequestStart: resetCollectionSnapshot }),
+  ...(route.meta.baseName !== 'share' && (props.isolationId === 'mainId' || props.isolationId === 'subId')
+    ? {
+        mutationTrigger,
+        getMutationAnchor: galleryMutation.getMutationAnchor,
+        prepareMutation: galleryMutation.prepareMutation
+      }
+    : {}),
   reloadTrigger
 })
 
@@ -342,7 +358,7 @@ onBeforeUnmount(() => {
         </v-alert>
         <v-progress-circular v-else-if="!initializedStore.initialized" class="ma-auto" color="primary" indeterminate />
         <Buffer
-          :key="prefetchStore.snapshotRevision"
+          :key="prefetchStore.renderRevision"
           v-if="initializedStore.initialized && prefetchStore.dataLength > 0"
           :buffer-height="bufferHeight"
           :effective-scroll-top="effectiveScrollTop"

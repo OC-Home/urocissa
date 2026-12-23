@@ -172,7 +172,7 @@ useFetchRows(startHeight, endHeight, props.isolationId)
       />
       <div
         v-for="row in visibleRows"
-        :key="`${row.start}-${prefetchStore.timestamp}`"
+        :key="row.rowIndex"
         v-memo="[
           row,
           row.topPixelAccumulated,
@@ -181,8 +181,7 @@ useFetchRows(startHeight, endHeight, props.isolationId)
           row.start,
           row.end,
           row.displayElements,
-          visibleRowsLogicalTop,
-          prefetchStore.timestamp
+          visibleRowsLogicalTop
         ]"
         class="position-absolute w-100"
         :style="{

@@ -17,6 +17,7 @@ export async function fetchDataInWorker(
   }
   const tokenStore = useTokenStore(isolationId)
   const prefetchStore = usePrefetchStore(isolationId)
+  const snapshot = prefetchStore.snapshotRevision
   const dataWorker = workerStore.worker
 
   const postToWorker = bindActionDispatch(toDataWorker, (action) => {
@@ -26,6 +27,7 @@ export async function fetchDataInWorker(
   })
 
   await tokenStore.refreshTimestampTokenIfExpired()
+  if (snapshot !== prefetchStore.snapshotRevision || dataWorker !== workerStore.worker) return
 
   const timestamp = prefetchStore.timestamp
 

@@ -8,7 +8,6 @@ import { editAlbums } from '@/api/editAlbums'
 import { createNonEmptyAlbum } from '@/script/utils/createAlbums'
 import { handlePriorityEscape } from '@/script/utils/priorityEscape'
 import { useAlbumStore } from '@/store/albumStore'
-import { useCollectionReloadStore } from '@/store/collectionReloadStore'
 import { useCollectionStore } from '@/store/collectionStore'
 import { useDataStore } from '@/store/dataStore'
 import { useImgStore } from '@/store/imgStore'
@@ -27,7 +26,6 @@ const route = useRoute()
 const albums = useAlbumStore('mainId')
 const collection = useCollectionStore('mainId')
 const prefetch = usePrefetchStore('mainId')
-const reload = useCollectionReloadStore('mainId')
 const data = useDataStore('mainId')
 const images = useImgStore('mainId')
 const messages = useMessageStore('mainId')
@@ -153,12 +151,10 @@ async function submit(): Promise<void> {
       }
       remember(destinations)
       messages.success(`已将所选媒体添加到 ${destinations.length} 个相册。`)
-      void albums.refreshAlbums()
     }
 
     open.value = false
     if (route.fullPath === path && prefetch.snapshotRevision === snapshot) collection.clearSelection()
-    reload.requestMainCollectionReload()
   } finally {
     saving.value = false
   }

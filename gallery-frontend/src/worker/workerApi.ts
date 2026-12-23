@@ -47,11 +47,15 @@ export interface ProcessAbortPayload {
 export interface SmallImageProcessedPayload {
   index: number
   url: string
+  hash: string
+  cacheVersion: number
 }
 
 export interface ImageProcessedPayload {
   index: number
   url: string
+  hash: string
+  cacheVersion: number
 }
 
 // === Common Payloads ===
@@ -89,6 +93,7 @@ export interface FetchRowPayload {
 
 // === From DataWorker Payloads ===
 export interface ReturnDataPayload {
+  timestamp: number
   batch: number
   slicedDataArray: SlicedData[]
 }
