@@ -10,14 +10,19 @@ import DisplaySettings from './Config/DisplaySettings.vue'
 import StorageAndSync from './Config/StorageAndSync.vue'
 import FolderImport from './Config/FolderImport.vue'
 import AdvancedConfig from './Config/AdvancedConfig.vue'
+import ResourceManagement from './Config/ResourceManagement.vue'
 
 const route = useRoute()
 const router = useRouter()
 const configStore = useConfigStore('mainId')
 const initializedStore = useInitializedStore('mainId')
-const server = computed(() => route.query.tab === 'server')
+const tab = computed(() => {
+  if (route.query.tab === 'server' || route.query.tab === 'resources') return route.query.tab
+  return 'display'
+})
+const server = computed(() => tab.value === 'server')
 function setTab(value: unknown) {
-  const query = value === 'server' ? { tab: 'server' } : {}
+  const query = value === 'server' || value === 'resources' ? { tab: value } : {}
   void router.replace({ name: 'config', query })
 }
 
@@ -47,15 +52,17 @@ onBeforeUnmount(() => { initializedStore.initialized = false })
   <PageTemplate preset="card" width="full">
     <template #content>
       <v-tabs
-        :model-value="server ? 'server' : 'display'"
+        :model-value="tab"
         color="primary"
         class="border-b mb-4"
         @update:model-value="setTab"
       >
         <v-tab value="display" prepend-icon="mdi-palette-outline">显示设置</v-tab>
         <v-tab value="server" prepend-icon="mdi-server-outline">服务器配置</v-tab>
+        <v-tab value="resources" prepend-icon="mdi-package-variant-closed">资源管理</v-tab>
       </v-tabs>
-      <DisplaySettings v-show="!server" />
+      <DisplaySettings v-show="tab === 'display'" />
+      <ResourceManagement v-if="tab === 'resources'" />
       <v-sheet v-show="server">
         <v-progress-linear v-if="loading" color="primary" indeterminate aria-label="正在加载服务器配置" />
         <v-row v-else-if="localSettings" density="comfortable">

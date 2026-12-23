@@ -66,7 +66,7 @@ fn normalize_exif_value(value: &exif::Value) -> Option<exif::Value> {
 }
 
 /// Open the file, read EXIF data and attach *context* to every fallible step.
-fn read_exif(file_path: &Path) -> Result<exif::Exif> {
+pub(crate) fn read_exif(file_path: &Path) -> Result<exif::Exif> {
     let exif_reader = exif::Reader::new();
 
     // Reading the file into a buffered reader

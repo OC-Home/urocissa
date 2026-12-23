@@ -6,6 +6,7 @@ import { reindexProgress } from '@/api/reindex'
 const props = defineProps<{
   job: ReindexJobStatus
   canceling: boolean
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -53,7 +54,8 @@ const stageLabels: Record<string, string | undefined> = {
   ...operationLabels,
   metadata: operationLabels.exif,
   publish: '写入结果',
-  job: '执行任务'
+  job: '执行任务',
+  location: '读取和解析拍摄位置'
 }
 
 const progress = computed(() => reindexProgress(props.job))
@@ -79,7 +81,9 @@ const resultsSummary = computed(
     `成功 ${props.job.succeeded.toLocaleString('zh-CN')} 项 · 失败 ${props.job.failed.toLocaleString('zh-CN')} 项 · 跳过 ${props.job.skipped.toLocaleString('zh-CN')} 项`
 )
 const operationsSummary = computed(() =>
-  props.job.operations.map((operation) => operationLabels[operation]).join(' · ')
+  props.job.locationJob === true
+    ? '读取拍摄位置并聚类'
+    : props.job.operations.map((operation) => operationLabels[operation]).join(' · ')
 )
 const shortId = (objectId: string) =>
   objectId === 'unknown' ? '未知媒体' : `${objectId.slice(0, 10)}…`
@@ -105,7 +109,7 @@ const shortId = (objectId: string) =>
           variant="tonal"
           color="warning"
           :loading="canceling"
-          :disabled="job.cancelRequested"
+          :disabled="job.cancelRequested || readOnly"
           @click="emit('cancel', job.jobId)"
         />
       </template>

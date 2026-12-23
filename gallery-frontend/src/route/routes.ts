@@ -46,7 +46,10 @@ const simpleRoutes: RouteRecordRaw[] = [
   },
   shareRoute,
   configRoute,
-  { path: '/config', redirect: { name: 'config', query: { tab: 'server' } } },
+  {
+    path: '/config',
+    redirect: to => ({ name: 'config', query: { tab: to.query.tab === 'resources' ? 'resources' : 'server' } })
+  },
   uploadRoute
 ]
 

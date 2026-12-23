@@ -150,6 +150,7 @@ pub fn build_rocket_with_config(
         .mount("/", generate_put_routes())
         .mount("/", generate_delete_routes())
         .mount("/", generate_fairing_routes())
+        .mount("/", super::location::routes())
         .mount("/", super::performance::generate_performance_routes())
 }
 

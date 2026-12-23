@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::panic::AssertUnwindSafe;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -12,6 +13,11 @@ use tokio_rayon::AsyncThreadPool;
 use uuid::Uuid;
 
 use crate::process::artifact_publisher::ArtifactPublisher;
+use crate::process::location::{
+    boundaries::BoundaryIndex,
+    clusters::{LocatedMedia, LocationResults, cluster_locations},
+    coordinates,
+};
 use crate::process::media_lock::lock_media;
 use crate::process::media_pipeline::{
     MediaStage, MediaTaskPlan, ReindexOperation, ThumbnailPublishMode, execute_media_pipeline,
@@ -61,6 +67,7 @@ pub struct ReindexJobStatus {
     pub state: ReindexJobState,
     pub queue_position: Option<usize>,
     pub operations: Vec<ReindexOperation>,
+    pub location_job: bool,
     pub total: usize,
     pub processed: usize,
     pub succeeded: usize,
@@ -93,10 +100,29 @@ struct ReindexJobProgress {
 }
 
 #[derive(Debug)]
+enum JobKind {
+    Reindex(MediaTaskPlan),
+    Location {
+        paths: Vec<PathBuf>,
+        radius_meters: u32,
+        identity_epoch: u64,
+    },
+}
+
+enum JobExecution {
+    Reindex(MediaTaskPlan),
+    Location {
+        boundaries: BoundaryIndex,
+        identity_epoch: u64,
+    },
+}
+
+#[derive(Debug)]
 struct ReindexJob {
     id: String,
     targets: Vec<SlotRef>,
-    plan: MediaTaskPlan,
+    kind: JobKind,
+    location_results: Mutex<Option<Arc<LocationResults>>>,
     created_at: i64,
     cancel_requested: AtomicBool,
     progress: Mutex<ReindexJobProgress>,
@@ -104,10 +130,15 @@ struct ReindexJob {
 
 impl ReindexJob {
     fn new(targets: &TargetSet, plan: MediaTaskPlan) -> Arc<Self> {
+        Self::new_kind(targets, JobKind::Reindex(plan))
+    }
+
+    fn new_kind(targets: &TargetSet, kind: JobKind) -> Arc<Self> {
         Arc::new(Self {
             id: Uuid::new_v4().to_string(),
             targets: targets.iter().collect(),
-            plan,
+            kind,
+            location_results: Mutex::new(None),
             created_at: now_millis(),
             cancel_requested: AtomicBool::new(false),
             progress: Mutex::new(ReindexJobProgress {
@@ -135,20 +166,22 @@ impl ReindexJob {
         true
     }
 
-    fn record(&self, outcome: ReindexObjectOutcome) {
+    fn record(&self, outcome: &ReindexObjectOutcome) {
         let mut progress = self.progress.lock().unwrap();
         progress.processed = progress.processed.saturating_add(1);
         match outcome {
-            ReindexObjectOutcome::Succeeded => {
+            ReindexObjectOutcome::Succeeded | ReindexObjectOutcome::Located(_) => {
                 progress.succeeded = progress.succeeded.saturating_add(1);
             }
-            ReindexObjectOutcome::Skipped => {
+            ReindexObjectOutcome::Skipped
+            | ReindexObjectOutcome::NoCoordinates
+            | ReindexObjectOutcome::Unmatched => {
                 progress.skipped = progress.skipped.saturating_add(1);
             }
             ReindexObjectOutcome::Failed(error) => {
                 progress.failed = progress.failed.saturating_add(1);
                 if progress.errors.len() < MAX_ERROR_SUMMARIES {
-                    progress.errors.push(error);
+                    progress.errors.push(error.clone());
                 }
             }
         }
@@ -214,7 +247,11 @@ impl ReindexJob {
             job_id: self.id.clone(),
             state: progress.state,
             queue_position: None,
-            operations: self.plan.operations().to_vec(),
+            operations: match &self.kind {
+                JobKind::Reindex(plan) => plan.operations().to_vec(),
+                JobKind::Location { .. } => Vec::new(),
+            },
+            location_job: matches!(self.kind, JobKind::Location { .. }),
             total: self.targets.len(),
             processed: progress.processed,
             succeeded: progress.succeeded,
@@ -234,13 +271,63 @@ static REINDEX_JOBS: LazyLock<Mutex<VecDeque<Arc<ReindexJob>>>> =
 
 pub fn enqueue_reindex_job(targets: &TargetSet, plan: MediaTaskPlan) -> ReindexJobAccepted {
     let job = ReindexJob::new(targets, plan);
+    REINDEX_JOBS.lock().unwrap().push_back(Arc::clone(&job));
+    submit_job(job)
+}
+
+pub fn enqueue_location_job(
+    targets: &TargetSet,
+    paths: Vec<PathBuf>,
+    radius_meters: u32,
+    identity_epoch: u64,
+) -> Option<ReindexJobAccepted> {
+    let mut jobs = REINDEX_JOBS.lock().unwrap();
+    if jobs.iter().any(|job| {
+        matches!(job.kind, JobKind::Location { .. })
+            && !job.progress.lock().unwrap().state.is_terminal()
+    }) {
+        return None;
+    }
+    let job = ReindexJob::new_kind(
+        targets,
+        JobKind::Location {
+            paths,
+            radius_meters,
+            identity_epoch,
+        },
+    );
+    jobs.push_back(Arc::clone(&job));
+    drop(jobs);
+    Some(submit_job(job))
+}
+
+fn submit_job(job: Arc<ReindexJob>) -> ReindexJobAccepted {
     let accepted = ReindexJobAccepted {
         job_id: job.id.clone(),
         target_count: job.targets.len(),
     };
-    REINDEX_JOBS.lock().unwrap().push_back(Arc::clone(&job));
     BATCH_COORDINATOR.execute_batch_detached(ReindexJobTask { job });
     accepted
+}
+
+pub fn location_results(job_id: &str) -> Option<(u64, Arc<LocationResults>)> {
+    let job = REINDEX_JOBS
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|job| job.id == job_id)
+        .cloned()?;
+    let JobKind::Location { identity_epoch, .. } = job.kind else {
+        return None;
+    };
+    if !matches!(
+        job.progress.lock().unwrap().state,
+        ReindexJobState::Completed | ReindexJobState::CompletedWithErrors
+    ) {
+        return None;
+    }
+    let results = job.location_results.lock().unwrap().clone()?;
+    Some((identity_epoch, results))
 }
 
 pub fn reindex_job_statuses() -> Vec<ReindexJobStatus> {
@@ -337,6 +424,31 @@ async fn run_job(job: Arc<ReindexJob>) {
     if !job.begin() {
         return;
     }
+    let execution = match &job.kind {
+        JobKind::Reindex(plan) => JobExecution::Reindex(plan.clone()),
+        JobKind::Location {
+            paths,
+            identity_epoch,
+            ..
+        } => {
+            let paths = paths.clone();
+            match tokio::task::spawn_blocking(move || BoundaryIndex::load(&paths)).await {
+                Ok(Ok(boundaries)) => JobExecution::Location {
+                    boundaries,
+                    identity_epoch: *identity_epoch,
+                },
+                Ok(Err(error)) => {
+                    job.fail(format!("{error:#}"));
+                    return;
+                }
+                Err(error) => {
+                    job.fail(format!("地点边界加载失败: {error}"));
+                    return;
+                }
+            }
+        }
+    };
+    let execution = Arc::new(execution);
     let input = stream::iter(
         job.targets
             .iter()
@@ -348,6 +460,7 @@ async fn run_job(job: Arc<ReindexJob>) {
         (*CURRENT_NUM_THREADS).clamp(1, *queue::CONCURRENCY),
         |slot_ref| {
             let job = Arc::clone(&job);
+            let execution = Arc::clone(&execution);
             async move {
                 let _slot = queue::media_slot().await;
                 if job.cancel_requested.load(Ordering::Acquire) {
@@ -356,7 +469,7 @@ async fn run_job(job: Arc<ReindexJob>) {
                 let task = ReindexObjectTask {
                     job_id: job.id.clone(),
                     slot_ref,
-                    plan: job.plan.clone(),
+                    execution,
                 };
                 Some(
                     INDEX_COORDINATOR
@@ -374,10 +487,26 @@ async fn run_job(job: Arc<ReindexJob>) {
         },
     );
     futures::pin_mut!(tasks);
+    let mut located = Vec::new();
+    let mut results = LocationResults::default();
     while let Some(outcome) = tasks.next().await {
         if let Some(outcome) = outcome {
-            job.record(outcome);
+            job.record(&outcome);
+            match outcome {
+                ReindexObjectOutcome::Located(item) => located.push(item),
+                ReindexObjectOutcome::NoCoordinates => results.no_coordinates += 1,
+                ReindexObjectOutcome::Unmatched => results.unmatched += 1,
+                _ => {}
+            }
         }
+    }
+    if let JobKind::Location { radius_meters, .. } = job.kind
+        && !job.cancel_requested.load(Ordering::Acquire)
+    {
+        results.clusters = WORKER_RAYON_POOL
+            .spawn_async(move || cluster_locations(located, radius_meters))
+            .await;
+        *job.location_results.lock().unwrap() = Some(Arc::new(results));
     }
     job.finish();
 }
@@ -385,31 +514,42 @@ async fn run_job(job: Arc<ReindexJob>) {
 struct ReindexObjectTask {
     job_id: String,
     slot_ref: SlotRef,
-    plan: MediaTaskPlan,
+    execution: Arc<JobExecution>,
 }
 
 impl Task for ReindexObjectTask {
     type Output = ReindexObjectOutcome;
 
     async fn run(self) -> Self::Output {
-        let Some(object_id) = object_id_for_slot(self.slot_ref) else {
+        let epoch = match self.execution.as_ref() {
+            JobExecution::Location { identity_epoch, .. } => Some(*identity_epoch),
+            JobExecution::Reindex(_) => None,
+        };
+        let Some(object_id) = object_id_for_slot(self.slot_ref, epoch) else {
             return ReindexObjectOutcome::Skipped;
         };
         let _media_guard = lock_media(object_id).await;
-        if object_id_for_slot(self.slot_ref) != Some(object_id) {
+        if object_id_for_slot(self.slot_ref, epoch) != Some(object_id) {
             return ReindexObjectOutcome::Skipped;
         }
         let job_id = self.job_id;
         let slot_ref = self.slot_ref;
-        let plan = self.plan;
         WORKER_RAYON_POOL
-            .spawn_async(move || process_object(&job_id, slot_ref, object_id, &plan))
+            .spawn_async(move || match self.execution.as_ref() {
+                JobExecution::Reindex(plan) => process_object(&job_id, slot_ref, object_id, plan),
+                JobExecution::Location { boundaries, .. } => {
+                    locate_object(slot_ref, object_id, boundaries)
+                }
+            })
             .await
     }
 }
 
 enum ReindexObjectOutcome {
     Succeeded,
+    Located(LocatedMedia),
+    NoCoordinates,
+    Unmatched,
     Skipped,
     Failed(ReindexJobError),
 }
@@ -437,24 +577,7 @@ fn process_object_inner(
     object_id: ArrayString<64>,
     plan: &MediaTaskPlan,
 ) -> std::result::Result<bool, (MediaStage, anyhow::Error)> {
-    let durable = TREE
-        .store
-        .read(|reader| {
-            Ok::<_, anyhow::Error>(
-                reader
-                    .get(object_id.as_str())?
-                    .map(crate::storage::store::RecordValue::into_value),
-            )
-        })
-        .map_err(|error| (MediaStage::Publish, error))?;
-    let data = WRITE_BEHIND
-        .logical_record_for_slot(Some(slot_ref), object_id.as_str(), durable)
-        .ok_or_else(|| {
-            (
-                MediaStage::Publish,
-                anyhow!("object no longer exists at its captured generation"),
-            )
-        })?;
+    let data = read_object(slot_ref, object_id).map_err(|error| (MediaStage::Publish, error))?;
     if !plan.has_applicable_operation(&data) {
         return Ok(false);
     }
@@ -474,12 +597,54 @@ fn process_object_inner(
     Ok(true)
 }
 
-fn object_id_for_slot(slot_ref: SlotRef) -> Option<ArrayString<64>> {
-    TREE.state
-        .read()
-        .ok()?
-        .get(slot_ref)
-        .map(|record| record.id)
+fn read_object(
+    slot_ref: SlotRef,
+    object_id: ArrayString<64>,
+) -> anyhow::Result<crate::public::structure::abstract_data::AbstractData> {
+    let durable = TREE.store.read(|reader| {
+        Ok::<_, anyhow::Error>(
+            reader
+                .get(object_id.as_str())?
+                .map(crate::storage::store::RecordValue::into_value),
+        )
+    })?;
+    WRITE_BEHIND
+        .logical_record_for_slot(Some(slot_ref), object_id.as_str(), durable)
+        .ok_or_else(|| anyhow!("object no longer exists at its captured generation"))
+}
+
+fn locate_object(
+    slot: SlotRef,
+    object_id: ArrayString<64>,
+    boundaries: &BoundaryIndex,
+) -> ReindexObjectOutcome {
+    match read_object(slot, object_id).and_then(|media| coordinates::from_media(&media)) {
+        Ok(Some(coordinates)) => {
+            boundaries
+                .locate(coordinates)
+                .map_or(ReindexObjectOutcome::Unmatched, |place| {
+                    ReindexObjectOutcome::Located(LocatedMedia {
+                        slot,
+                        place,
+                        coordinates,
+                    })
+                })
+        }
+        Ok(None) => ReindexObjectOutcome::NoCoordinates,
+        Err(error) => ReindexObjectOutcome::Failed(ReindexJobError {
+            object_id: object_id.to_string(),
+            stage: "location".to_owned(),
+            message: format!("{error:#}"),
+        }),
+    }
+}
+
+fn object_id_for_slot(slot_ref: SlotRef, epoch: Option<u64>) -> Option<ArrayString<64>> {
+    let state = TREE.state.read().ok()?;
+    if epoch.is_some_and(|epoch| epoch != state.identity_epoch()) {
+        return None;
+    }
+    state.get(slot_ref).map(|record| record.id)
 }
 
 fn now_millis() -> i64 {
@@ -504,6 +669,7 @@ mod tests {
             state: ReindexJobState::CompletedWithErrors,
             queue_position: None,
             operations: vec![ReindexOperation::FileSize],
+            location_job: false,
             total: 1,
             processed: 1,
             succeeded: 0,
@@ -575,7 +741,7 @@ mod tests {
             MediaTaskPlan::new(vec![ReindexOperation::Exif]).unwrap(),
         );
         assert!(running.begin());
-        running.record(ReindexObjectOutcome::Succeeded);
+        running.record(&ReindexObjectOutcome::Succeeded);
         running.request_cancel();
         assert_eq!(running.status().state, ReindexJobState::Running);
         running.finish();
@@ -591,9 +757,9 @@ mod tests {
             MediaTaskPlan::new(vec![ReindexOperation::Exif]).unwrap(),
         );
         assert!(job.begin());
-        job.record(ReindexObjectOutcome::Succeeded);
+        job.record(&ReindexObjectOutcome::Succeeded);
         for index in 0..(MAX_ERROR_SUMMARIES + 5) {
-            job.record(ReindexObjectOutcome::Failed(ReindexJobError {
+            job.record(&ReindexObjectOutcome::Failed(ReindexJobError {
                 object_id: index.to_string(),
                 stage: "metadata".to_string(),
                 message: "failed".to_string(),

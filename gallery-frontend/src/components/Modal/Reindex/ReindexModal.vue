@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
 import type { CollectionIsolationId, IsolationId } from '@/type/types'
-import type { ReindexOperation } from '@/api/reindex'
+import type { ReindexJobStatus, ReindexOperation } from '@/api/reindex'
 import { useModalStore } from '@/store/modalStore'
 import { useConfigStore } from '@/store/configStore'
 import { useMessageStore } from '@/store/messageStore'
@@ -40,7 +40,8 @@ const isOpen = computed({
   }
 })
 
-const handleTerminalSuccess = async (_job: unknown, isolationId: IsolationId) => {
+const handleTerminalSuccess = async (_job: ReindexJobStatus, isolationId: IsolationId) => {
+  if (_job.locationJob === true) return
   await tryWithMessageStore('mainId', async () => {
     const albumIsolationId = collectionIsolationForResource(isolationId)
     if (isRouteResourceIsolation(isolationId)) {

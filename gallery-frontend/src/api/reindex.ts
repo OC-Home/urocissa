@@ -47,6 +47,7 @@ export interface ReindexJobStatus {
   state: ReindexJobState
   queuePosition: number | null
   operations: ReindexOperation[]
+  locationJob?: boolean
   total: number
   processed: number
   succeeded: number

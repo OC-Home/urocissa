@@ -2326,6 +2326,18 @@ impl TreeState {
         self.arena.slot_at_ordinal(ordinal)
     }
 
+    pub fn untrashed_media_targets(&self) -> TargetSet {
+        TargetSet::from_unique_slot_refs(
+            self.order.iter().copied().filter(|slot| {
+                !self.query.trashed.contains(slot.index())
+                    && self
+                        .get(*slot)
+                        .is_some_and(|record| record.object_type != ObjectType::Album)
+            }),
+            self.arena.capacity(),
+        )
+    }
+
     pub fn media_targets(&self, targets: &TargetSet) -> TargetSet {
         TargetSet::from_unique_slot_refs(
             targets.iter().filter(|slot_ref| {
