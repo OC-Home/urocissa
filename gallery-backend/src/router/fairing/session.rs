@@ -91,7 +91,7 @@ pub fn gate() -> AdHoc {
                     || path.starts_with("/assets/")
                     || matches!(
                         path,
-                        "/favicon.ico" | "/serviceWorker.js" | "/registerSW.js"
+                        "/favicon.ico" | "/serviceWorker.js" | "/registerSW.js" | "/certificates"
                     ))
             {
                 return;

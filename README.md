@@ -145,6 +145,15 @@ trusted. Verify its fingerprint on the host before trusting it on clients. After
 an IP change, replace the pair or move both files to a secure backup and run
 `make docker-run` to generate a fresh one. Never distribute the private key.
 
+The HTTPS certificate page at `/certificates` offers the public self-signed
+certificate to download as `urocissa-trust.crt`. For a private CA, put its public
+root certificate at `certs/trust-ca.pem` and run `make docker-run`. Deployment
+checks that the CA verifies the configured server chain before offering it. With
+a publicly trusted certificate, leave `certs/trust-ca.pem` absent. To confirm a
+download before trusting it, compare its SHA-256 certificate fingerprint with
+the output of `openssl x509 -in public-certificates/urocissa-trust.crt -noout -fingerprint -sha256`
+from the deployment directory over a trusted channel.
+
 For interactive setup, leave both fields empty and run
 `make docker-admin-init ADMIN_USER=admin` between the two commands. Without
 either setup method or a legacy password, the gallery stays locked.
@@ -222,7 +231,9 @@ locally built image.
 
 ## Android APK releases
 
-Visitors can download published APKs at `/android`. Administrators can upload and publish them from the account menu under **Android 版本管理**.
+Visitors can open **Android 下载** on the login page or go directly to `/android`.
+The sidebar also links to **Android 下载** and **Android 版本管理**. Administrators
+can upload drafts and enable **公开下载** in version management.
 
 On the machine running the backend, a build script can upload a draft directly to the IPv4 loopback listener without a login. For Docker, run the request inside the backend container. Use the APK's build version name and version code.
 

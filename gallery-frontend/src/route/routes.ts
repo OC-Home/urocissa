@@ -52,9 +52,21 @@ const simpleRoutes: RouteRecordRaw[] = [
     meta: {
       level: 1,
       baseName: 'androidDownload',
-      publicAndroid: true,
+      publicDownload: true,
       getParentPage: () => ({ name: 'login', params: {}, query: {} }),
       getChildPage: () => ({ name: 'androidDownload', params: {}, query: {} })
+    }
+  },
+  {
+    path: '/certificates',
+    name: 'certificates',
+    component: () => import('@/components/Page/CertificateDownloads.vue'),
+    meta: {
+      level: 1,
+      baseName: 'certificates',
+      publicDownload: true,
+      getParentPage: () => ({ name: 'login', params: {}, query: {} }),
+      getChildPage: () => ({ name: 'certificates', params: {}, query: {} })
     }
   },
   {
@@ -91,7 +103,7 @@ const router = createRouter({
 })
 
 router.beforeEach(async to => {
-  if (to.meta.publicAndroid === true) return true
+  if (to.meta.publicDownload === true) return true
   if (!session.value) await checkSession()
   if (!session.value && to.name !== 'login') return { name: 'login', replace: true }
   if (session.value && to.name === 'login') return { name: 'home', replace: true }
@@ -123,6 +135,7 @@ router.afterEach((to) => {
     account: '账号管理',
     androidDownload: 'Android 下载',
     androidReleases: 'Android 版本管理',
+    certificates: 'HTTPS 证书',
     share: '分享',
     config: '设置',
     upload: '上传'

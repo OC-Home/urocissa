@@ -62,7 +62,7 @@ function retryConnection() {
     @dragover.prevent
     @drop.prevent
   >
-    <v-main v-if="route.meta.publicAndroid === true" class="h-screen overflow-y-auto">
+    <v-main v-if="route.meta.publicDownload === true" class="h-screen overflow-y-auto">
       <router-view />
     </v-main>
     <v-main v-else-if="logoutFailed || connectionError" class="d-flex align-center justify-center">

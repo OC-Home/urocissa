@@ -29,6 +29,7 @@ pub fn generate_get_routes() -> Vec<Route> {
         get_page::redirect_to_photo,
         get_page::login,
         get_page::android,
+        get_page::certificates,
         get_page::android_version,
         get_page::android_release_management,
         get_page::redirect_to_login,

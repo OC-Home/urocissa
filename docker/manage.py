@@ -116,12 +116,54 @@ def ensure_certificate(directory: Path, host_ip: IPv4Address) -> Path:
     return cert
 
 
+def prepare_trust_download(directory: Path, chain: Path) -> None:
+    public = directory / "public-certificates"
+    if public.is_symlink():
+        raise ValueError(f"Expected a local directory at {public}")
+    public.mkdir(exist_ok=True)
+    public.chmod(0o755)
+    download = public / "urocissa-trust.crt"
+    ca = chain.with_name("trust-ca.pem")
+    custom_ca = ca.exists()
+    source = ca if custom_ca else chain
+
+    # Normalize the first certificate into a public-only PEM file.
+    result = subprocess.run(
+        ["openssl", "x509", "-in", str(source), "-outform", "PEM"],
+        capture_output=True, timeout=5,
+    )
+    with tempfile.TemporaryDirectory(dir=public) as temp:
+        staged = Path(temp) / download.name
+        staged.write_bytes(result.stdout)
+        if custom_ca:
+            constraints = subprocess.run(
+                ["openssl", "x509", "-in", str(staged), "-noout", "-ext", "basicConstraints"],
+                capture_output=True, timeout=5,
+            )
+            if b"CA:TRUE" not in constraints.stdout:
+                raise ValueError(f"{ca} must contain a CA certificate")
+
+        verification = subprocess.run(
+            ["openssl", "verify", "-check_ss_sig", "-purpose", "sslserver",
+             "-trusted", str(staged), "-untrusted", str(chain), str(chain)],
+            capture_output=True, timeout=5,
+        ) if result.returncode == 0 else result
+        if verification.returncode == 0:
+            staged.chmod(0o644)
+            os.replace(staged, download)
+        elif custom_ca:
+            raise ValueError(f"{ca} does not verify the server certificate in {chain}")
+        else:
+            download.unlink(missing_ok=True)
+
+
 def prepare_deployment(directory: Path, image: str, host_ip: IPv4Address, port: int, concurrency: int) -> None:
     for name in ("compose.yaml", "nginx.conf", ".env"):
         check_target(directory / name)
     data = directory / "data"
     data.mkdir(parents=True, exist_ok=True)
     cert = ensure_certificate(directory, host_ip)
+    prepare_trust_download(directory, cert)
     # Copy the tracked files verbatim. Only public deployment settings go into
     # Compose's own .env, so it also works from the deployment directory.
     with tempfile.TemporaryDirectory(dir=directory) as temp:

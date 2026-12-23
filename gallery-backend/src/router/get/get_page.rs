@@ -227,6 +227,11 @@ pub async fn android() -> AppResult<FrontendResponse> {
     serve_file("index.html").await
 }
 
+#[get("/certificates")]
+pub async fn certificates() -> AppResult<FrontendResponse> {
+    serve_file("index.html").await
+}
+
 #[get("/android/<_version>")]
 pub async fn android_version(_version: u32) -> AppResult<FrontendResponse> {
     serve_file("index.html").await

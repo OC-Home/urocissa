@@ -61,6 +61,28 @@ onMounted(() => {
           </template>
         </v-list-item>
       </template>
+      <v-divider class="my-3" />
+      <v-list-item
+        to="/android"
+        prepend-icon="mdi-android"
+        title="Android 下载"
+        rounded="lg"
+        @click="moreOpen = false"
+      />
+      <v-list-item
+        to="/certificates"
+        prepend-icon="mdi-certificate-outline"
+        title="HTTPS 证书"
+        rounded="lg"
+        @click="moreOpen = false"
+      />
+      <v-list-item
+        to="/account/android-releases"
+        prepend-icon="mdi-package-variant-closed"
+        title="Android 版本管理"
+        rounded="lg"
+        @click="moreOpen = false"
+      />
     </v-list>
     <SavedSearchSection v-if="savedSearchStore.searches.length" />
     <template #append>

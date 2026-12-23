@@ -47,3 +47,9 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ./public-certificates
+        target: /usr/share/nginx/public-certificates
+        read_only: true
+        bind:
+          create_host_path: false

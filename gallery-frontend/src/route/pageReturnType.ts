@@ -15,7 +15,7 @@ export interface PageReturnType {
 declare module 'vue-router' {
   interface RouteMeta {
     level: number
-    publicAndroid?: boolean
+    publicDownload?: boolean
     baseName: BaseName
     getParentPage: (
       router: RouteLocationNormalizedLoaded,
@@ -43,6 +43,7 @@ type BaseName =
   | 'account'
   | 'androidDownload'
   | 'androidReleases'
+  | 'certificates'
   | 'share'
   | 'links'
   | 'config'

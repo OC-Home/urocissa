@@ -81,6 +81,9 @@ async function submit() {
           <v-btn to="/android" prepend-icon="mdi-android" variant="text" rounded="lg">
             {{ apkAvailable ? '版本详情' : 'Android 下载' }}
           </v-btn>
+          <v-btn to="/certificates" prepend-icon="mdi-certificate-outline" variant="text" rounded="lg">
+            HTTPS 证书
+          </v-btn>
         </v-sheet>
       </v-sheet>
     </v-col>

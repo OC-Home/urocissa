@@ -44,7 +44,10 @@ onMounted(load)
       </v-btn>
     </v-sheet>
 
-    <v-sheet tag="h1" color="transparent" class="text-headline-medium mb-4">Android 下载</v-sheet>
+    <v-sheet color="transparent" class="d-flex flex-wrap align-center justify-space-between ga-2 mb-4">
+      <v-sheet tag="h1" color="transparent" class="text-headline-medium">Android 下载</v-sheet>
+      <v-btn to="/certificates" prepend-icon="mdi-certificate-outline" variant="text">HTTPS 证书</v-btn>
+    </v-sheet>
     <v-progress-linear v-if="loading" indeterminate color="primary" aria-label="加载版本" />
     <v-alert v-else-if="failed" type="error" variant="tonal" title="暂时无法加载 APK 版本">
       <template #append>
@@ -55,7 +58,12 @@ onMounted(load)
       v-else-if="releases.length === 0"
       icon="mdi-android"
       title="暂无可下载的 Android 版本"
-    />
+      text="管理员开启公开下载后，APK 会显示在这里。"
+    >
+      <template v-if="session" #actions>
+        <v-btn to="/account/android-releases" variant="tonal">管理 Android 版本</v-btn>
+      </template>
+    </v-empty-state>
     <template v-else>
       <v-card v-if="selected" variant="flat" border rounded="lg" class="mb-6">
         <v-card-item prepend-icon="mdi-android">

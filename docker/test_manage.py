@@ -31,6 +31,9 @@ class LocalDeploymentTest(unittest.TestCase):
         root = patch.object(manage, "ROOT", self.root)
         root.start()
         self.addCleanup(root.stop)
+        trust = patch.object(manage, "prepare_trust_download")
+        trust.start()
+        self.addCleanup(trust.stop)
         docker = patch.object(manage.subprocess, "run")
         self.run_docker = docker.start()
         self.addCleanup(docker.stop)
@@ -219,3 +222,40 @@ class CertificateTest(unittest.TestCase):
             original = cert.read_bytes(), key.read_bytes()
             manage.ensure_certificate(directory, ip)
             self.assertEqual(original, (cert.read_bytes(), key.read_bytes()))
+
+    def test_download_contains_only_the_verified_trust_certificate(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            chain = manage.ensure_certificate(directory, manage.IPv4Address("127.0.0.1"))
+            original = chain.read_bytes()
+            with chain.open("ab") as output:
+                output.write(chain.with_name("privkey.pem").read_bytes())
+            manage.prepare_trust_download(directory, chain)
+            download = directory / "public-certificates" / "urocissa-trust.crt"
+            self.assertEqual(download.read_bytes(), original)
+            self.assertEqual(download.stat().st_mode & 0o777, 0o644)
+
+            ca = chain.with_name("trust-ca.pem")
+            ca_key = directory / "ca-key.pem"
+            subprocess.run([
+                "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                "-subj", "/CN=Test CA", "-addext", "basicConstraints=critical,CA:TRUE",
+                "-keyout", str(ca_key), "-out", str(ca),
+            ], check=True, timeout=10, capture_output=True)
+            with self.assertRaisesRegex(ValueError, "does not verify"):
+                manage.prepare_trust_download(directory, chain)
+
+            signing_request = directory / "server.csr"
+            subprocess.run([
+                "openssl", "req", "-new", "-subj", "/CN=localhost", "-key",
+                str(chain.with_name("privkey.pem")), "-out", str(signing_request),
+            ], check=True, timeout=10, capture_output=True)
+            subprocess.run([
+                "openssl", "x509", "-req", "-in", str(signing_request), "-CA", str(ca),
+                "-CAkey", str(ca_key), "-set_serial", "1", "-days", "1", "-out", str(chain),
+            ], check=True, timeout=10, capture_output=True)
+            manage.prepare_trust_download(directory, chain)
+            self.assertEqual(download.read_bytes(), ca.read_bytes())
+            ca.unlink()
+            manage.prepare_trust_download(directory, chain)
+            self.assertFalse(download.exists())
