@@ -1,48 +1,25 @@
-import axios, { type AxiosProgressEvent } from 'axios'
+import axios from 'axios'
 import { defineStore } from 'pinia'
-import { markRaw } from 'vue'
+import { computed, ref, shallowReactive, watch } from 'vue'
+import {
+  createUploadTask, readUploadQueue, readUploadTask, saveUploadConcurrency,
+  sendUploadFile, setUploadTaskPaused, type UploadFileDescription, type UploadTask
+} from '@/api/uploadTasks'
+import {
+  cacheUploadFiles, cachedUploadIndexes, readCachedUploadFile, removeCachedUploadFiles
+} from '@/db/uploadFilesDb'
 import { errorDisplay } from '@/script/utils/errorDisplay'
+import { useMessageStore } from './messageStore'
 import { useModalStore } from './modalStore'
+import { session } from './session'
 import type { IsolationId } from '@type/types'
 
-export const IMAGE_EXTENSIONS = [
-  'jpg',
-  'jpeg',
-  'jfif',
-  'jpe',
-  'png',
-  'tif',
-  'tiff',
-  'webp',
-  'bmp'
-] as const
+export const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'jfif', 'jpe', 'png', 'tif', 'tiff', 'webp', 'bmp']
+export const VIDEO_EXTENSIONS = ['gif', 'mp4', 'webm', 'mkv', 'mov', 'avi', 'flv', 'wmv', 'mpeg']
+export const SUPPORTED_MEDIA_EXTENSIONS = [...IMAGE_EXTENSIONS, ...VIDEO_EXTENSIONS]
+const uploadAccept = SUPPORTED_MEDIA_EXTENSIONS.map(extension => `.${extension}`).join(',')
 
-export const VIDEO_EXTENSIONS = [
-  'gif',
-  'mp4',
-  'webm',
-  'mkv',
-  'mov',
-  'avi',
-  'flv',
-  'wmv',
-  'mpeg'
-] as const
-
-export const SUPPORTED_MEDIA_EXTENSIONS = [...IMAGE_EXTENSIONS, ...VIDEO_EXTENSIONS] as const
-export const UPLOAD_ACCEPT = SUPPORTED_MEDIA_EXTENSIONS.map((extension) => `.${extension}`).join(',')
-
-const supportedExtensionSet = new Set<string>(SUPPORTED_MEDIA_EXTENSIONS)
-
-export type UploadStatus =
-  | 'pending'
-  | 'uploading'
-  | 'processing'
-  | 'success'
-  | 'error'
-  | 'canceled'
-
-export interface UploadShareContext {
+interface UploadShareContext {
   albumId: string
   shareId: string
   password?: string | null
@@ -59,473 +36,450 @@ export interface UploadTarget {
   share?: UploadShareContext
 }
 
-export interface UploadPresentationOptions {
+interface UploadPresentationOptions {
   showSummaryPanel?: boolean
 }
 
-export interface UploadQueueItem {
-  id: string
-  runId: string
-  file: File
-  target: UploadTarget
-  status: UploadStatus
-  loaded: number
-  total: number
-  errorReason?: string
-  startedAt?: number
-  endedAt?: number
+export interface UploadTransfer {
+  index: number
+  taskId: string
+  controller: AbortController
+  percent: number
+  processing: boolean
 }
 
-interface UploadStoreState {
-  items: UploadQueueItem[]
-  pendingIds: string[]
-  activeItemId: string | null
-  activeAbortController: AbortController | null
-  runnerActive: boolean
-  currentRunId: string | null
-  currentRunStartedAt: number | null
-  presignAlbumIds: string[]
-  presignTags: string[]
+interface UploadRun {
+  indexes: number[]
+  next: number
 }
 
-const ACTIVE_STATUSES: ReadonlySet<UploadStatus> = new Set([
-  'pending',
-  'uploading',
-  'processing'
-])
-const ISSUE_STATUSES: ReadonlySet<UploadStatus> = new Set(['error', 'canceled'])
+const defaultConcurrency = 3
 
-function isActiveStatus(status: UploadStatus): boolean {
-  return ACTIVE_STATUSES.has(status)
+function fileDescription(file: File): UploadFileDescription {
+  return { name: file.name, size: file.size, lastModified: file.lastModified }
 }
 
-function isTerminalStatus(status: UploadStatus): boolean {
-  return !isActiveStatus(status)
+function selectFiles(accept: (files: FileList) => void): void {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.multiple = true
+  input.accept = uploadAccept
+  input.hidden = true
+  input.addEventListener('change', () => {
+    const files = input.files
+    input.remove()
+    if (files !== null && files.length > 0) accept(files)
+  }, { once: true })
+  input.addEventListener('cancel', () => { input.remove() }, { once: true })
+  document.body.appendChild(input)
+  input.click()
 }
 
-function shouldShowSummaryPanel(options: UploadPresentationOptions | undefined): boolean {
-  return options?.showSummaryPanel !== false
+function fileKey(file: UploadFileDescription): string {
+  return JSON.stringify([file.name, file.size, file.lastModified])
 }
 
-function getFileExtension(fileName: string): string {
-  const separatorIndex = fileName.lastIndexOf('.')
-  if (separatorIndex < 0 || separatorIndex === fileName.length - 1) return ''
-  return fileName.slice(separatorIndex + 1).toLowerCase()
-}
-
-export function isSupportedUploadFile(file: Pick<File, 'name'>): boolean {
-  return supportedExtensionSet.has(getFileExtension(file.name))
-}
-
-function cloneTarget(target: UploadTarget | undefined): UploadTarget {
-  if (target === undefined) return markRaw<UploadTarget>({})
-
-  const cloned: UploadTarget = {}
-  if (target.albums !== undefined) {
-    const albumIds = new Set<string>()
-    const albums: UploadPresetAlbum[] = []
-    for (const album of target.albums) {
-      if (album.id === '' || albumIds.has(album.id)) continue
-      albumIds.add(album.id)
-      albums.push(markRaw({ id: album.id, name: album.name }))
-    }
-    if (albums.length > 0) cloned.albums = markRaw(albums)
+function matchFiles(files: ArrayLike<File>, descriptions: UploadFileDescription[]): Map<number, File> {
+  const selected = new Map<string, File[]>()
+  for (const file of Array.from(files)) {
+    const key = fileKey(file)
+    const group = selected.get(key) ?? []
+    group.push(file)
+    selected.set(key, group)
   }
-  if (target.tags !== undefined) {
-    const tags = [...new Set(target.tags.map((tag) => tag.trim()).filter((tag) => tag !== ''))]
-    if (tags.length > 0) cloned.tags = markRaw(tags)
-  }
-  if (target.share !== undefined) {
-    cloned.share = markRaw({
-      albumId: target.share.albumId,
-      shareId: target.share.shareId,
-      password: target.share.password
+  const positions = new Map<string, number[]>()
+  descriptions.forEach((file, index) => {
+    const key = fileKey(file)
+    if (!selected.has(key)) return
+    const group = positions.get(key) ?? []
+    group.push(index)
+    positions.set(key, group)
+  })
+
+  const matched = new Map<number, File>()
+  for (const [key, indexes] of positions) {
+    const group = selected.get(key) ?? []
+    if (group.length !== indexes.length) continue
+    indexes.forEach((index, occurrence) => {
+      const file = group[occurrence]
+      if (file !== undefined && descriptions[index]?.completed !== true) matched.set(index, file)
     })
   }
-  return markRaw(cloned)
+  return matched
 }
 
-function buildUploadUrl(target: UploadTarget): string {
-  if (target.share !== undefined) {
-    return `/upload?presigned_album_id_opt=${encodeURIComponent(target.share.albumId)}`
-  }
-
-  const albumIds = target.albums?.map((album) => album.id) ?? []
-  const tags = target.tags ?? []
-  if (albumIds.length === 0 && tags.length === 0) return '/upload'
-
-  const query = new URLSearchParams()
-  if (albumIds.length > 0) {
-    query.set('presigned_album_ids_opt', JSON.stringify(albumIds))
-  }
-  if (tags.length > 0) {
-    query.set('presigned_tags_opt', JSON.stringify(tags))
-  }
-  return `/upload?${query.toString()}`
+function pauseForBrowser(): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, 0))
 }
 
-function createId(prefix: string): string {
-  return `${prefix}-${crypto.randomUUID()}`
+function uploadConflict(error: unknown): string | undefined {
+  if (!axios.isAxiosError<unknown>(error) || error.response?.status !== 409) return undefined
+  const body = error.response.data
+  if (typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string') {
+    return body.message
+  }
 }
 
 export const useUploadStore = (isolationId: IsolationId) =>
-  defineStore('uploadStore' + isolationId, {
-    state: (): UploadStoreState => ({
-      items: [],
-      pendingIds: [],
-      activeItemId: null,
-      activeAbortController: null,
-      runnerActive: false,
-      currentRunId: null,
-      currentRunStartedAt: null,
-      presignAlbumIds: [],
-      presignTags: []
-    }),
+  defineStore('uploadStore' + isolationId, () => {
+    const accountId = computed(() => session.value?.user.id)
+    const tasks = shallowReactive(new Map<string, UploadTask>())
+    const details = shallowReactive(new Map<string, UploadFileDescription[]>())
+    const transfers = shallowReactive(new Map<AbortController, UploadTransfer>())
+    const running = shallowReactive(new Set<string>())
+    const changing = shallowReactive(new Set<string>())
+    const missing = shallowReactive(new Map<string, number>())
+    const notices = shallowReactive(new Map<string, string>())
+    const localFiles = new Map<string, Map<number, File>>()
+    const runs = new Map<string, UploadRun>()
+    const concurrency = ref(defaultConcurrency)
+    const loading = ref(false)
+    const creating = ref(0)
+    const savingConcurrency = ref(false)
+    const queueError = ref('')
+    const presignAlbumIds = ref<string[]>([])
+    const presignTags = ref<string[]>([])
+    const lastTaskId = ref<string>()
+    let loadedOwner: string | undefined
+    let queueRequest: Promise<void> | undefined
 
-    getters: {
-      uploadingItems(state): UploadQueueItem[] {
-        return state.items.filter((item) => isActiveStatus(item.status))
-      },
+    const orderedTasks = computed(() =>
+      [...tasks.values()].sort((left, right) => right.createdAt - left.createdAt)
+    )
+    const summaryTask = computed(() => tasks.get(running.values().next().value ?? lastTaskId.value ?? ''))
+    const hasActiveWork = computed(() => running.size > 0 || creating.value > 0)
 
-      successItems(state): UploadQueueItem[] {
-        return state.items.filter((item) => item.status === 'success')
-      },
+    watch(accountId, () => {
+      for (const controller of transfers.keys()) controller.abort()
+      tasks.clear()
+      details.clear()
+      transfers.clear()
+      runs.clear()
+      running.clear()
+      changing.clear()
+      missing.clear()
+      notices.clear()
+      localFiles.clear()
+      concurrency.value = defaultConcurrency
+      queueError.value = ''
+      loading.value = false
+      creating.value = 0
+      savingConcurrency.value = false
+      lastTaskId.value = undefined
+      loadedOwner = undefined
+      queueRequest = undefined
+      presignAlbumIds.value = []
+      presignTags.value = []
+    }, { flush: 'sync' })
 
-      issueItems(state): UploadQueueItem[] {
-        return state.items.filter((item) => ISSUE_STATUSES.has(item.status))
-      },
-
-      currentItem(state): UploadQueueItem | undefined {
-        if (state.activeItemId === null) return undefined
-        return state.items.find((item) => item.id === state.activeItemId)
-      },
-
-      hasActiveWork(state): boolean {
-        return state.items.some((item) => isActiveStatus(item.status))
-      },
-
-      currentRunItems(state): UploadQueueItem[] {
-        if (state.currentRunId === null) return []
-        return state.items.filter((item) => item.runId === state.currentRunId)
-      },
-
-      currentRunTotalCount(): number {
-        return this.currentRunItems.length
-      },
-
-      currentRunCompletedCount(): number {
-        return this.currentRunItems.filter((item) => isTerminalStatus(item.status)).length
-      },
-
-      currentRunSuccessCount(): number {
-        return this.currentRunItems.filter((item) => item.status === 'success').length
-      },
-
-      currentRunErrorCount(): number {
-        return this.currentRunItems.filter((item) => ISSUE_STATUSES.has(item.status)).length
-      },
-
-      currentRunTotalBytes(): number {
-        return this.currentRunItems.reduce((total, item) => total + item.total, 0)
-      },
-
-      currentRunTransferredBytes(): number {
-        return this.currentRunItems.reduce(
-          (total, item) => total + Math.min(item.loaded, item.total),
-          0
-        )
-      },
-
-      currentRunProgressPercent(): number {
-        const total = this.currentRunTotalBytes
-        if (total <= 0) return this.currentRunTotalCount > 0 ? 100 : 0
-
-        const accountedBytes = this.currentRunItems.reduce((sum, item) => {
-          if (isTerminalStatus(item.status)) return sum + item.total
-          return sum + Math.min(item.loaded, item.total)
-        }, 0)
-        return Math.min(100, Math.floor((accountedBytes / total) * 100))
-      },
-
-      currentRunIsComplete(): boolean {
-        return (
-          this.currentRunTotalCount > 0 &&
-          this.currentRunItems.every((item) => isTerminalStatus(item.status))
-        )
-      },
-
-      elapsedTime(state): number {
-        if (state.currentRunStartedAt === null) return 0
-        return Math.max(0, (Date.now() - state.currentRunStartedAt) / 1000)
-      },
-
-      uploadSpeed(): number {
-        return this.elapsedTime > 0 ? this.currentRunTransferredBytes / this.elapsedTime : 0
-      },
-
-      remainingTime(): number {
-        if (!this.hasActiveWork || this.uploadSpeed <= 0) return 0
-        const remainingBytes = this.currentRunItems.reduce((total, item) => {
-          if (!isActiveStatus(item.status)) return total
-          return total + Math.max(0, item.total - item.loaded)
-        }, 0)
-        return remainingBytes / this.uploadSpeed
-      },
-
-      // Compatibility alias used by the compact upload panel.
-      percentComplete(): number {
-        return this.currentRunProgressPercent
+    function progress(task: UploadTask): number {
+      if (task.total === 0 || task.completed === task.total) return 100
+      let uploaded = task.completed
+      for (const transfer of transfers.values()) {
+        if (transfer.taskId === task.id && !transfer.controller.signal.aborted) uploaded += transfer.percent / 100
       }
-    },
+      return Math.min(99, Math.floor(uploaded * 100 / task.total))
+    }
 
-    actions: {
-      ensureCurrentRun(): string {
-        const existingRunId = this.currentRunId
-        const runStillActive =
-          existingRunId !== null &&
-          this.items.some(
-            (item) => item.runId === existingRunId && isActiveStatus(item.status)
-          )
+    function loadQueue(): Promise<void> {
+      const owner = accountId.value
+      if (owner === undefined) return Promise.resolve()
+      queueRequest ??= refreshQueue(owner)
+      return queueRequest
+    }
 
-        if (existingRunId !== null && runStillActive) return existingRunId
-
-        const runId = createId('upload-run')
-        this.currentRunId = runId
-        this.currentRunStartedAt = Date.now()
-        return runId
-      },
-
-      openFilePicker(
-        target?: UploadTarget,
-        presentation?: UploadPresentationOptions
-      ): void {
-        const input = document.createElement('input')
-        input.type = 'file'
-        input.multiple = true
-        input.accept = UPLOAD_ACCEPT
-        input.style.display = 'none'
-
-        const cleanup = (): void => {
-          input.remove()
+    async function refreshQueue(owner: string): Promise<void> {
+      loading.value = true
+      queueError.value = ''
+      try {
+        const queue = await readUploadQueue()
+        if (accountId.value !== owner) return
+        loadedOwner = owner
+        if (!savingConcurrency.value) concurrency.value = queue.concurrency
+        for (const task of queue.tasks) {
+          if (!running.has(task.id) && !changing.has(task.id)) tasks.set(task.id, task)
         }
+      } catch (error) {
+        if (accountId.value === owner) queueError.value = errorDisplay(error, '无法读取上传任务')
+      } finally {
+        if (accountId.value === owner) {
+          loading.value = false
+          queueRequest = undefined
+        }
+      }
+    }
 
-        input.addEventListener(
-          'change',
-          () => {
-            const files = Array.from(input.files ?? [])
-            cleanup()
-            this.enqueueFiles(files, target, presentation)
-          },
-          { once: true }
-        )
-        input.addEventListener('cancel', cleanup, { once: true })
-        document.body.appendChild(input)
-        input.click()
-      },
+    function setDetails(id: string, files: UploadFileDescription[]) {
+      const rows = files.map(file => shallowReactive(file))
+      details.set(id, rows)
+      return rows
+    }
 
-      enqueueFiles(
-        files: readonly File[],
-        target?: UploadTarget,
-        presentation?: UploadPresentationOptions
-      ): void {
-        if (files.length === 0) return
+    async function loadDetails(id: string): Promise<void> {
+      const owner = accountId.value
+      if (owner === undefined || changing.has(id) || running.has(id)) return
+      changing.add(id)
+      notices.delete(id)
+      try {
+        const result = await readUploadTask(id)
+        if (accountId.value !== owner) return
+        tasks.set(id, result.task)
+        setDetails(id, result.files)
+      } catch (error) {
+        if (accountId.value === owner) notices.set(id, errorDisplay(error, '无法读取文件列表'))
+      } finally {
+        if (accountId.value === owner) changing.delete(id)
+      }
+    }
 
-        const runId = this.ensureCurrentRun()
-        const now = Date.now()
+    async function changeConcurrency(value: number): Promise<void> {
+      const owner = accountId.value
+      if (owner === undefined || savingConcurrency.value || value === concurrency.value) return
+      savingConcurrency.value = true
+      queueError.value = ''
+      try {
+        const limit = await saveUploadConcurrency(value)
+        if (accountId.value !== owner) return
+        concurrency.value = limit
+        pump(owner)
+      } catch (error) {
+        if (accountId.value === owner) queueError.value = errorDisplay(error, '无法保存上传并发数')
+      } finally {
+        if (accountId.value === owner) savingConcurrency.value = false
+      }
+    }
 
-        for (const file of files) {
-          const supported = isSupportedUploadFile(file)
-          const item: UploadQueueItem = {
-            id: createId('upload-item'),
-            runId,
-            file: markRaw(file),
-            target: cloneTarget(target),
-            status: supported ? 'pending' : 'error',
-            loaded: 0,
-            total: file.size,
-            errorReason: supported ? undefined : '不支持的文件格式',
-            endedAt: supported ? undefined : now
+    async function cacheSources(owner: string, id: string, sources: Map<number, File>): Promise<void> {
+      const indexes = [...sources.keys()]
+      try {
+        for (let offset = 0; offset < indexes.length && accountId.value === owner; offset += 8) {
+          const batch: [number, File][] = []
+          for (const index of indexes.slice(offset, offset + 8)) {
+            const file = sources.get(index)
+            if (file !== undefined) batch.push([index, file])
           }
-          this.items.push(item)
-          if (supported) this.pendingIds.push(item.id)
+          if (batch.length > 0) await cacheUploadFiles(owner, id, batch)
         }
-
-        if (shouldShowSummaryPanel(presentation)) {
-          useModalStore('mainId').showUploadModal = true
+      } catch {
+        if (accountId.value === owner && sources.size > 0) {
+          notices.set(id, '部分文件未能保存到本机。关闭网页后，继续任务时可能需要重新选择文件。')
         }
-        void this.processQueue()
-      },
+      }
+    }
 
-      // Kept for existing callers while they migrate to the typed target API.
-      triggerFileInput(albumId: string | undefined): void {
-        this.openFilePicker(
-          albumId === undefined ? undefined : { albums: [{ id: albumId }] }
-        )
-      },
+    function startRun(owner: string, id: string, indexes: number[]): void {
+      if (indexes.length === 0) return
+      runs.set(id, { indexes, next: 0 })
+      running.add(id)
+      lastTaskId.value = id
+      pump(owner)
+    }
 
-      // Kept for the existing drop-zone call site.
-      fileUpload(files: File[], albumId: string | undefined): Promise<void> {
-        this.enqueueFiles(
-          files,
-          albumId === undefined ? undefined : { albums: [{ id: albumId }] }
-        )
-        return Promise.resolve()
-      },
-
-      async processQueue(): Promise<void> {
-        if (this.runnerActive) return
-        this.runnerActive = true
-
-        try {
-          let itemId = this.pendingIds.shift()
-          while (itemId !== undefined) {
-            const item = this.items.find((candidate) => candidate.id === itemId)
-            if (item?.status === 'pending') await this.uploadItem(itemId)
-            itemId = this.pendingIds.shift()
+    async function enqueueFiles(
+      files: ArrayLike<File>,
+      target?: UploadTarget,
+      presentation?: UploadPresentationOptions
+    ): Promise<void> {
+      const owner = accountId.value
+      if (owner === undefined || files.length === 0) return
+      creating.value++
+      queueError.value = ''
+      try {
+        const id = crypto.randomUUID()
+        const descriptions: UploadFileDescription[] = []
+        const sources = new Map<number, File>()
+        const albumIds = target?.share === undefined
+          ? [...new Set(target?.albums?.map(album => album.id).filter(Boolean))]
+          : [target.share.albumId]
+        const tags = [...new Set(target?.tags?.map(tag => tag.trim()).filter(Boolean))]
+        for (let index = 0; index < files.length; index++) {
+          if (index % 128 === 0) {
+            await pauseForBrowser()
+            if (accountId.value !== owner) return
           }
-        } finally {
-          this.runnerActive = false
-          this.activeItemId = null
-          this.activeAbortController = null
-
-          // An enqueue can happen as the previous runner is settling.
-          if (this.pendingIds.length > 0) void this.processQueue()
+          const file = files[index]
+          if (file === undefined) continue
+          sources.set(descriptions.length, file)
+          descriptions.push(fileDescription(file))
         }
-      },
-
-      async uploadItem(itemId: string): Promise<void> {
-        const item = this.items.find((candidate) => candidate.id === itemId)
-        if (item?.status !== 'pending') return
-
-        const abortController = markRaw(new AbortController())
-        this.activeItemId = item.id
-        this.activeAbortController = abortController
-        item.status = 'uploading'
-        item.loaded = 0
-        item.total = item.file.size
-        item.errorReason = undefined
-        item.startedAt = Date.now()
-        item.endedAt = undefined
-
-        const formData = new FormData()
-        formData.append('file', item.file)
-        formData.append('lastModified', String(item.file.lastModified))
-
-        const uploadUrl = buildUploadUrl(item.target)
-
-        const headers: Record<string, string> = { 'Content-Type': 'multipart/form-data' }
-        if (item.target.share !== undefined) {
-          headers['x-album-id'] = item.target.share.albumId
-          headers['x-share-id'] = item.target.share.shareId
-          const password = item.target.share.password
-          if (password !== undefined && password !== null && password !== '') {
-            headers['x-share-password'] = password
-          }
+        if (loadedOwner !== owner) await loadQueue()
+        if (accountId.value !== owner) return
+        const task = await createUploadTask({ id, files: descriptions, albumIds, tags })
+        if (accountId.value !== owner) return
+        tasks.set(id, task)
+        setDetails(id, descriptions)
+        localFiles.set(id, sources)
+        void cacheSources(owner, id, sources)
+        if (presentation?.showSummaryPanel !== false) useModalStore('mainId').showUploadModal = true
+        startRun(owner, id, [...sources.keys()])
+      } catch (error) {
+        if (accountId.value === owner) {
+          queueError.value = errorDisplay(error, '无法创建上传任务，请重试')
+          if (presentation?.showSummaryPanel !== false) useMessageStore(isolationId).error(queueError.value)
         }
+      } finally {
+        if (accountId.value === owner) creating.value--
+      }
+    }
 
-        try {
-          await axios.post(uploadUrl, formData, {
-            headers,
-            signal: abortController.signal,
-            onUploadProgress: (event: AxiosProgressEvent) => {
-              if (item.status !== 'uploading' && item.status !== 'processing') return
-              const total = event.total ?? item.file.size
-              item.total = total
-              item.loaded = Math.min(event.loaded, total)
-              if (total > 0 && item.loaded >= total) item.status = 'processing'
-            }
-          })
+    function openFilePicker(target?: UploadTarget, presentation?: UploadPresentationOptions): void {
+      selectFiles(files => { void enqueueFiles(files, target, presentation) })
+    }
 
-          if (!abortController.signal.aborted) {
-            item.loaded = item.total
-            item.status = 'success'
-          }
-        } catch (error: unknown) {
-          if (abortController.signal.aborted || axios.isCancel(error)) {
-            item.status = 'canceled'
+    function stopRun(id: string): void {
+      running.delete(id)
+      runs.delete(id)
+      for (const transfer of transfers.values()) {
+        if (transfer.taskId === id) transfer.controller.abort()
+      }
+    }
+
+    async function pauseTask(id: string): Promise<void> {
+      const owner = accountId.value
+      if (owner === undefined || changing.has(id)) return
+      changing.add(id)
+      stopRun(id)
+      try {
+        const task = await setUploadTaskPaused(id, true)
+        if (accountId.value === owner) tasks.set(id, task)
+      } catch (error) {
+        if (accountId.value === owner) notices.set(id, errorDisplay(error, '无法保存暂停状态'))
+      } finally {
+        if (accountId.value === owner) changing.delete(id)
+      }
+    }
+
+    async function resumeTask(id: string, replacements?: ArrayLike<File>): Promise<void> {
+      const owner = accountId.value
+      if (owner === undefined || changing.has(id) || running.has(id)) return
+      changing.add(id)
+      notices.delete(id)
+      missing.delete(id)
+      try {
+        const result = await readUploadTask(id)
+        if (accountId.value !== owner) return
+        tasks.set(id, result.task)
+        setDetails(id, result.files)
+        const cached = await cachedUploadIndexes(owner, id).catch(() => new Set<number>())
+        if (accountId.value !== owner) return
+        const sources = localFiles.get(id) ?? new Map<number, File>()
+        localFiles.set(id, sources)
+        if (replacements !== undefined) {
+          const matches = matchFiles(replacements, result.files)
+          for (const [index, file] of matches) sources.set(index, file)
+        }
+        const available: number[] = []
+        const completed: number[] = []
+        let unavailable = 0
+        result.files.forEach((file, index) => {
+          if (file.completed === true) {
+            completed.push(index)
+            sources.delete(index)
+          } else if (sources.has(index) || cached.has(index)) {
+            available.push(index)
           } else {
-            item.status = 'error'
-            item.errorReason = errorDisplay(error)
+            unavailable++
           }
-        } finally {
-          item.endedAt = Date.now()
-          if (this.activeItemId === item.id) {
-            this.activeItemId = null
-            this.activeAbortController = null
-          }
+        })
+        if (completed.length > 0) void removeCachedUploadFiles(owner, id, completed).catch(() => undefined)
+        if (replacements !== undefined) void cacheSources(owner, id, sources)
+        if (unavailable > 0) missing.set(id, unavailable)
+        if (available.length === 0) return
+        if (result.task.paused) {
+          const task = await setUploadTaskPaused(id, false)
+          if (accountId.value !== owner) return
+          tasks.set(id, task)
         }
-      },
+        startRun(owner, id, available)
+      } catch (error) {
+        if (accountId.value === owner) notices.set(id, errorDisplay(error, '无法继续上传任务'))
+      } finally {
+        if (accountId.value === owner) changing.delete(id)
+      }
+    }
 
-      cancelItem(itemId: string): void {
-        const item = this.items.find((candidate) => candidate.id === itemId)
-        if (item === undefined || !isActiveStatus(item.status)) return
+    function reselectFiles(id: string): void {
+      selectFiles(files => { void resumeTask(id, files) })
+    }
 
-        this.pendingIds = this.pendingIds.filter((pendingId) => pendingId !== itemId)
-        item.status = 'canceled'
-        item.endedAt = Date.now()
-
-        if (this.activeItemId === itemId) this.activeAbortController?.abort()
-      },
-
-      cancelAll(): void {
-        for (const item of [...this.items]) {
-          if (isActiveStatus(item.status)) this.cancelItem(item.id)
+    function pump(owner: string): void {
+      if (accountId.value !== owner) return
+      for (const [id, run] of runs) {
+        while (transfers.size < concurrency.value && run.next < run.indexes.length) {
+          const index = run.indexes[run.next++]
+          if (index !== undefined) void upload(owner, id, index)
         }
-      },
+        if (run.next >= run.indexes.length && ![...transfers.values()].some(transfer => transfer.taskId === id)) {
+          runs.delete(id)
+          running.delete(id)
+        }
+        if (transfers.size >= concurrency.value) break
+      }
+    }
 
-      // Compatibility alias used by the previous compact panel.
-      cancelUpload(): void {
-        this.cancelAll()
-      },
-
-      retryItem(itemId: string, presentation?: UploadPresentationOptions): void {
-        const item = this.items.find((candidate) => candidate.id === itemId)
-        if (
-          item === undefined ||
-          !ISSUE_STATUSES.has(item.status) ||
-          this.activeItemId === itemId
-        ) {
+    async function upload(owner: string, id: string, index: number): Promise<void> {
+      const controller = new AbortController()
+      const stopped = (): boolean => controller.signal.aborted || accountId.value !== owner
+      const transfer = shallowReactive<UploadTransfer>({ index, taskId: id, controller, percent: 0, processing: false })
+      transfers.set(controller, transfer)
+      try {
+        const source = localFiles.get(id)?.get(index) ?? await readCachedUploadFile(owner, id, index).catch(() => undefined)
+        if (stopped()) return
+        if (source === undefined) {
+          missing.set(id, (missing.get(id) ?? 0) + 1)
           return
         }
-
-        item.runId = this.ensureCurrentRun()
-        item.status = 'pending'
-        item.loaded = 0
-        item.total = item.file.size
-        item.errorReason = undefined
-        item.startedAt = undefined
-        item.endedAt = undefined
-        this.pendingIds.push(item.id)
-
-        if (shouldShowSummaryPanel(presentation)) {
-          useModalStore('mainId').showUploadModal = true
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await sendUploadFile(id, index, source, controller.signal, event => {
+              if (controller.signal.aborted) return
+              const total = event.total ?? source.size
+              transfer.percent = total === 0 ? 0 : Math.min(100, Math.floor(100 * event.loaded / total))
+              transfer.processing = transfer.percent === 100
+            })
+            break
+          } catch (error) {
+            if (uploadConflict(error) !== 'Upload slot busy' || attempt >= 15) throw error
+            await new Promise(resolve => setTimeout(resolve, Math.min(2000, 400 * (attempt + 1))))
+            if (stopped()) return
+          }
         }
-        void this.processQueue()
-      },
-
-      retryAll(presentation?: UploadPresentationOptions): void {
-        const retryIds = this.issueItems.map((item) => item.id)
-        for (const itemId of retryIds) this.retryItem(itemId, presentation)
-      },
-
-      clearItem(itemId: string): void {
-        const item = this.items.find((candidate) => candidate.id === itemId)
-        if (item === undefined || !isTerminalStatus(item.status)) return
-        this.items = this.items.filter((candidate) => candidate.id !== itemId)
-        this.pendingIds = this.pendingIds.filter((pendingId) => pendingId !== itemId)
-      },
-
-      clearCompleted(): void {
-        this.items = this.items.filter((item) => item.status !== 'success')
-      },
-
-      clearIssues(): void {
-        this.items = this.items.filter((item) => !ISSUE_STATUSES.has(item.status))
-      },
-
-      // Compatibility alias used by the Litecissa-inspired success tab.
-      clearAll(): void {
-        this.clearCompleted()
+        if (stopped()) return
+        updateFileResult(id, index)
+        localFiles.get(id)?.delete(index)
+        void removeCachedUploadFiles(owner, id, [index]).catch(() => undefined)
+      } catch (error) {
+        if (stopped()) return
+        if (uploadConflict(error) === 'Upload task paused') {
+          stopRun(id)
+          const task = tasks.get(id)
+          if (task !== undefined) tasks.set(id, { ...task, paused: true })
+        } else {
+          updateFileResult(id, index, errorDisplay(error, '上传失败，可以继续任务重试'))
+        }
+      } finally {
+        transfers.delete(controller)
+        pump(owner)
       }
+    }
+
+    function updateFileResult(id: string, index: number, error?: string): void {
+      const task = tasks.get(id)
+      const file = details.get(id)?.[index]
+      if (task === undefined || file === undefined || file.completed === true) return
+      tasks.set(id, {
+        ...task,
+        completed: task.completed + Number(error === undefined),
+        failed: task.failed - Number(file.error !== undefined) + Number(error !== undefined)
+      })
+      file.completed = error === undefined
+      file.error = error
+    }
+
+    return {
+      accountId, orderedTasks, details, transfers, running, changing, missing, notices,
+      concurrency, loading, creating, savingConcurrency, queueError, presignAlbumIds, presignTags,
+      summaryTask, hasActiveWork, progress, loadQueue, loadDetails, changeConcurrency, enqueueFiles,
+      openFilePicker, pauseTask, resumeTask, reselectFiles
     }
   })()

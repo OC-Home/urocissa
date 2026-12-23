@@ -140,6 +140,7 @@ pub fn build_rocket_with_config(
     let base_app = rocket::custom(rocket_config)
         .manage(app_config)
         .manage(accounts)
+        .manage(super::uploads::UploadSlots::default())
         .attach(super::fairing::session::gate())
         .attach(cache_control_fairing());
 
@@ -151,6 +152,7 @@ pub fn build_rocket_with_config(
         .mount("/", generate_delete_routes())
         .mount("/", generate_fairing_routes())
         .mount("/", super::location::routes())
+        .mount("/", super::uploads::routes())
         .mount("/", super::performance::generate_performance_routes())
 }
 

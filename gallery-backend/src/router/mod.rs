@@ -9,6 +9,7 @@ pub mod post;
 pub mod put;
 pub mod saved_searches;
 pub mod selection;
+pub mod uploads;
 pub use crate::public::error::{AppError, ErrorKind};
 pub type AppResult<T> = Result<T, AppError>;
 pub type GuardResult<T> = Result<T, AppError>;

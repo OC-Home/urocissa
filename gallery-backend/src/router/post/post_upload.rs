@@ -51,19 +51,26 @@ fn build_presigned_metadata(
     album_ids_json: Option<String>,
     tags_json: Option<String>,
 ) -> AppResult<PresignedMetadata> {
-    let mut metadata = PresignedMetadata::default();
     let mut album_ids = parse_presigned_list(album_ids_json, "presigned albums")?;
     if let Some(album_id) = legacy_album_id {
         album_ids.push(album_id);
     }
+    let tags = parse_presigned_list(tags_json, "presigned tags")?;
+    presigned_metadata(&album_ids, &tags)
+}
 
+pub(in crate::router) fn presigned_metadata(
+    album_ids: &[String],
+    tags: &[String],
+) -> AppResult<PresignedMetadata> {
+    let mut metadata = PresignedMetadata::default();
     for album_id in album_ids {
         let parsed = ArrayString::from(&album_id)
             .map_err(|_| AppError::new(ErrorKind::InvalidInput, "Album ID exceeds 64 bytes"))?;
         metadata.album_ids.insert(parsed);
     }
 
-    for tag in parse_presigned_list(tags_json, "presigned tags")? {
+    for tag in tags {
         let tag = tag.trim();
         if !tag.is_empty() {
             metadata.tags.insert(tag.to_owned());
@@ -117,26 +124,30 @@ pub async fn upload(
 
     for (i, file) in inner_form.files.iter_mut().enumerate() {
         let last_modified = inner_form.last_modified[i];
-        let filename = get_filename(file);
-        let extension = get_extension(file)?;
-
-        if VALID_IMAGE_EXTENSIONS.contains(&extension.as_str())
-            || VALID_VIDEO_EXTENSIONS.contains(&extension.as_str())
-        {
-            let final_path = save_file(file, filename, extension, last_modified).await?;
-            index_with_presigned_metadata(PathBuf::from(final_path), presigned.clone())
-                .await
-                .or_raise(|| (ErrorKind::Internal, "Failed to index file"))?;
-        } else {
-            error!("Rejected invalid file type: {}", extension);
-            return Err(AppError::new(
-                ErrorKind::InvalidInput,
-                format!("Invalid file type: {extension}"),
-            ));
-        }
+        save_and_index(file, last_modified, presigned.clone()).await?;
     }
 
     Ok(())
+}
+
+pub(in crate::router) async fn save_and_index(
+    file: &mut TempFile<'_>,
+    last_modified: u64,
+    presigned: PresignedMetadata,
+) -> AppResult<()> {
+    let extension = get_extension(file)?;
+    if !VALID_IMAGE_EXTENSIONS.contains(&extension.as_str())
+        && !VALID_VIDEO_EXTENSIONS.contains(&extension.as_str())
+    {
+        return Err(AppError::new(
+            ErrorKind::InvalidInput,
+            format!("Invalid file type: {extension}"),
+        ));
+    }
+    let final_path = save_file(file, get_filename(file), extension, last_modified).await?;
+    index_with_presigned_metadata(PathBuf::from(final_path), presigned)
+        .await
+        .or_raise(|| (ErrorKind::Internal, "Failed to index file"))
 }
 
 /// Persists the temporary file to disk with the correct modification time.

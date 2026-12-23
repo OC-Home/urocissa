@@ -1,4 +1,6 @@
 //! Durable administrator identities. No access to the gallery or its write queue.
+pub mod uploads;
+
 use anyhow::{Context, Result, ensure};
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use chrono::Utc;
@@ -239,6 +241,7 @@ impl Accounts {
         );
         tx.open_table(NAMES)?;
         tx.open_table(SESSIONS)?;
+        uploads::initialize(&tx)?;
         if empty && let Some(password) = legacy.filter(|s| !s.is_empty()) {
             insert_user(
                 &tx,

@@ -4,7 +4,11 @@ import type { AlbumInfo } from '@type/types'
 defineProps<{
   albums: readonly AlbumInfo[]
   tagSuggestions: readonly string[]
-  hasActiveWork: boolean
+  concurrency: number
+  savingConcurrency: boolean
+  canConfigure: boolean
+  creating: boolean
+  readOnly: boolean
 }>()
 
 const presignedAlbumIds = defineModel<string[]>('presignedAlbumIds', { required: true })
@@ -12,9 +16,11 @@ const presignedTags = defineModel<string[]>('presignedTags', { required: true })
 
 const emit = defineEmits<{
   addFiles: []
-  cancelAll: []
+  changeConcurrency: [value: number]
   showFormats: []
 }>()
+
+const concurrencyOptions = Array.from({ length: 18 }, (_, index) => index + 3)
 </script>
 
 <template>
@@ -64,6 +70,21 @@ const emit = defineEmits<{
         </v-col>
       </v-row>
 
+      <v-row v-if="canConfigure" class="ma-0" density="comfortable">
+        <v-col cols="12" sm="6" class="pa-0 pr-sm-2 pb-2">
+          <v-select
+            :model-value="concurrency"
+            :items="concurrencyOptions"
+            label="同时上传文件数"
+            variant="outlined"
+            density="compact"
+            :loading="savingConcurrency"
+            :disabled="savingConcurrency"
+            hide-details
+            @update:model-value="emit('changeConcurrency', $event)"
+          />
+        </v-col>
+      </v-row>
     </v-sheet>
 
     <v-sheet class="d-flex align-center flex-wrap ga-2 px-4 py-2">
@@ -73,19 +94,11 @@ const emit = defineEmits<{
         prepend-icon="mdi-plus"
         class="text-none"
         data-testid="upload-add-files"
+        :loading="creating"
+        :disabled="readOnly || !canConfigure"
         @click="emit('addFiles')"
       >
         选择文件
-      </v-btn>
-
-      <v-btn
-        variant="text"
-        prepend-icon="mdi-cancel"
-        class="text-none text-medium-emphasis"
-        :disabled="!hasActiveWork"
-        @click="emit('cancelAll')"
-      >
-        全部取消
       </v-btn>
 
       <v-spacer />

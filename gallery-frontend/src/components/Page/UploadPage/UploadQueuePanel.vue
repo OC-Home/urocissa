@@ -1,225 +1,117 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, onMounted, shallowRef, watch } from 'vue'
 import type { AlbumInfo } from '@type/types'
-import {
-  useUploadStore,
-  type UploadPresentationOptions,
-  type UploadTarget
-} from '@/store/uploadStore'
+import { useUploadStore, type UploadTarget } from '@/store/uploadStore'
 import { useConfigStore } from '@/store/configStore'
 import UploadControls from './UploadControls.vue'
-import UploadQueueTable from './UploadQueueTable.vue'
+import UploadTaskItem from './UploadTaskItem.vue'
 
-const emit = defineEmits<{
-  showFormats: []
-}>()
-
-const presignedAlbumIds = defineModel<string[]>('presignedAlbumIds', { required: true })
-const presignedTags = defineModel<string[]>('presignedTags', { required: true })
 const props = defineProps<{
   albums: readonly AlbumInfo[]
   tagSuggestions: readonly string[]
 }>()
 
+const emit = defineEmits<{ showFormats: [] }>()
+const presignedAlbumIds = defineModel<string[]>('presignedAlbumIds', { required: true })
+const presignedTags = defineModel<string[]>('presignedTags', { required: true })
 const uploadStore = useUploadStore('mainId')
 const configStore = useConfigStore('mainId')
-const currentTab = shallowRef<'uploading' | 'success' | 'issues'>('uploading')
-const silentSummary: UploadPresentationOptions = { showSummaryPanel: false }
-
-const emptyStateTitle = computed(() =>
-  configStore.isMobile ? '选择照片和视频' : '将照片和视频拖到这里'
+const expanded = shallowRef<string>()
+const page = shallowRef(1)
+const pageSize = 8
+const readOnly = computed(() => configStore.config?.readOnlyMode === true)
+const pageCount = computed(() => Math.ceil(uploadStore.orderedTasks.length / pageSize))
+const visibleTasks = computed(() =>
+  uploadStore.orderedTasks.slice((page.value - 1) * pageSize, page.value * pageSize)
 )
-const emptyStateDescription = computed(() =>
-  configStore.isMobile
-    ? '选择文件后将自动开始上传。'
-    : '也可以粘贴剪贴板里的图片，或点击「选择文件」开始上传。'
+const emptyDescription = computed(() => configStore.isMobile
+  ? '可以一次选择多张照片和视频。'
+  : '可以选择多张照片和视频，也可以拖入文件或粘贴图片。'
 )
-
-const tabs = computed(() => [
-  {
-    value: 'uploading' as const,
-    label: '上传中',
-    icon: 'mdi-upload',
-    count: uploadStore.uploadingItems.length
-  },
-  {
-    value: 'success' as const,
-    label: '已完成',
-    icon: 'mdi-check-circle',
-    count: uploadStore.successItems.length
-  },
-  {
-    value: 'issues' as const,
-    label: '失败',
-    icon: 'mdi-alert-circle',
-    count: uploadStore.issueItems.length
-  }
-])
 
 const selectedTarget = computed<UploadTarget | undefined>(() => {
   const albums = presignedAlbumIds.value.flatMap((albumId) => {
-    const album = props.albums.find((candidate) => candidate.albumId === albumId)
+    const album = props.albums.find(candidate => candidate.albumId === albumId)
     return album === undefined ? [] : [{ id: album.albumId, name: album.displayName }]
   })
-  const tags = [
-    ...new Set(presignedTags.value.map((tag) => tag.trim()).filter((tag) => tag !== ''))
-  ]
-  if (albums.length === 0 && tags.length === 0) return undefined
-  return { albums, tags }
+  const tags = [...new Set(presignedTags.value.map(tag => tag.trim()).filter(Boolean))]
+  return albums.length === 0 && tags.length === 0 ? undefined : { albums, tags }
 })
 
-function addFiles(): void {
-  uploadStore.openFilePicker(selectedTarget.value, silentSummary)
+function addFiles() {
+  uploadStore.openFilePicker(selectedTarget.value, { showSummaryPanel: false })
 }
 
-function retryItem(itemId: string): void {
-  uploadStore.retryItem(itemId, silentSummary)
+function toggleDetails(id: string) {
+  if (expanded.value === id) {
+    expanded.value = undefined
+  } else {
+    expanded.value = id
+    void uploadStore.loadDetails(id)
+  }
 }
 
-function retryAll(): void {
-  uploadStore.retryAll(silentSummary)
-}
+watch(() => uploadStore.orderedTasks[0]?.id, () => { page.value = 1 })
+watch(() => uploadStore.accountId, () => {
+  expanded.value = undefined
+  void uploadStore.loadQueue()
+})
+onMounted(() => { void uploadStore.loadQueue() })
 </script>
 
 <template>
-  <v-sheet class="min-h-0 d-flex flex-column h-100">
+  <v-sheet class="h-100 min-h-0 overflow-y-auto">
     <UploadControls
       v-model:presigned-album-ids="presignedAlbumIds"
       v-model:presigned-tags="presignedTags"
       :albums="albums"
       :tag-suggestions="tagSuggestions"
-      :has-active-work="uploadStore.hasActiveWork"
+      :concurrency="uploadStore.concurrency"
+      :saving-concurrency="uploadStore.savingConcurrency"
+      :can-configure="uploadStore.accountId !== undefined"
+      :creating="uploadStore.creating > 0"
+      :read-only="readOnly"
       @add-files="addFiles"
-      @cancel-all="uploadStore.cancelAll"
+      @change-concurrency="uploadStore.changeConcurrency"
       @show-formats="emit('showFormats')"
     />
 
-    <v-tabs
-      v-model="currentTab"
-      color="primary"
-      density="comfortable"
-      grow
-      show-arrows
-      class="border-b flex-shrink-0 flex-grow-0"
-    >
-      <v-tab
-        v-for="tab in tabs"
-        :key="tab.value"
-        :value="tab.value"
-        :aria-label="tab.label"
-        class="text-none"
-      >
-        <v-icon class="d-none d-sm-flex" :icon="tab.icon" />
-        <v-sheet color="transparent" class="ms-1">{{ tab.label }}</v-sheet>
-        <v-chip size="x-small" class="ml-2" variant="tonal">{{ tab.count }}</v-chip>
-      </v-tab>
-    </v-tabs>
+    <v-sheet class="pa-4">
+      <v-alert v-if="uploadStore.queueError" type="error" variant="tonal" class="mb-4">
+        {{ uploadStore.queueError }}
+        <v-btn class="ms-2" variant="text" text="刷新任务" @click="uploadStore.loadQueue" />
+      </v-alert>
 
-    <v-tabs-window v-model="currentTab" class="upload-tab-window flex-1-1-0 min-h-0 overflow-hidden">
-      <v-tabs-window-item value="uploading" class="upload-tab-item">
-        <v-sheet class="d-flex flex-column h-100 min-h-0">
-          <v-empty-state
-            v-if="uploadStore.uploadingItems.length === 0"
-            icon="mdi-cloud-upload-outline"
-            size="72"
-            class="min-h-0 ma-auto overflow-y-auto pa-4"
-            :title="emptyStateTitle"
-            :text="emptyStateDescription"
-          >
-            <template #actions>
-              <v-btn color="primary" variant="flat" rounded="lg" prepend-icon="mdi-plus" @click="addFiles">
-                选择文件
-              </v-btn>
-            </template>
-          </v-empty-state>
-          <UploadQueueTable
-            v-else
-            :items="uploadStore.uploadingItems"
-            mode="uploading"
-            @cancel="uploadStore.cancelItem"
-            @retry="retryItem"
-            @clear="uploadStore.clearItem"
-          />
-        </v-sheet>
-      </v-tabs-window-item>
+      <v-progress-linear
+        v-if="uploadStore.loading || uploadStore.creating > 0"
+        indeterminate
+        color="primary"
+        :aria-label="uploadStore.creating > 0 ? '正在整理所选文件' : '正在读取上传任务'"
+      />
+      <v-empty-state
+        v-if="uploadStore.orderedTasks.length === 0 && !uploadStore.loading && !uploadStore.queueError"
+        icon="mdi-cloud-upload-outline"
+        :title="uploadStore.creating > 0 ? '正在整理所选文件' : '暂无上传任务'"
+        :text="uploadStore.creating > 0 ? undefined : emptyDescription"
+      />
 
-      <v-tabs-window-item value="success" class="upload-tab-item">
-        <v-sheet class="d-flex flex-column h-100 min-h-0">
-          <v-sheet class="d-flex align-center justify-end px-4 py-2 border-b flex-grow-0">
-            <v-btn
-              variant="text"
-              prepend-icon="mdi-notification-clear-all"
-              :disabled="uploadStore.successItems.length === 0"
-              @click="uploadStore.clearCompleted"
-            >
-              清空已完成
-            </v-btn>
-          </v-sheet>
-          <v-empty-state
-            v-if="uploadStore.successItems.length === 0"
-            class="min-h-0 ma-auto overflow-y-auto pa-4"
-            icon="mdi-check-circle-outline"
-            size="64"
-            text="上传完成的文件会显示在这里。"
-          />
-          <UploadQueueTable
-            v-else
-            :items="uploadStore.successItems"
-            mode="success"
-            @cancel="uploadStore.cancelItem"
-            @retry="retryItem"
-            @clear="uploadStore.clearItem"
-          />
-        </v-sheet>
-      </v-tabs-window-item>
+      <UploadTaskItem
+        v-for="task in visibleTasks"
+        :key="task.id"
+        :task="task"
+        :expanded="expanded === task.id"
+        :read-only="readOnly"
+        @toggle-details="toggleDetails(task.id)"
+      />
 
-      <v-tabs-window-item value="issues" class="upload-tab-item">
-        <v-sheet class="d-flex flex-column h-100 min-h-0">
-          <v-sheet class="d-flex align-center flex-wrap ga-2 px-4 py-2 border-b flex-grow-0">
-            <v-btn
-              variant="text"
-              color="primary"
-              prepend-icon="mdi-refresh"
-              :disabled="uploadStore.issueItems.length === 0"
-              @click="retryAll"
-            >
-              全部重试
-            </v-btn>
-            <v-spacer />
-            <v-btn
-              variant="text"
-              prepend-icon="mdi-notification-clear-all"
-              :disabled="uploadStore.issueItems.length === 0"
-              @click="uploadStore.clearIssues"
-            >
-              清空失败记录
-            </v-btn>
-          </v-sheet>
-          <v-empty-state
-            v-if="uploadStore.issueItems.length === 0"
-            class="min-h-0 ma-auto overflow-y-auto pa-4"
-            icon="mdi-check-decagram-outline"
-            size="64"
-            text="没有上传失败的文件。"
-          />
-          <UploadQueueTable
-            v-else
-            :items="uploadStore.issueItems"
-            mode="issues"
-            @cancel="uploadStore.cancelItem"
-            @retry="retryItem"
-            @clear="uploadStore.clearItem"
-          />
-        </v-sheet>
-      </v-tabs-window-item>
-    </v-tabs-window>
+      <v-pagination
+        v-if="pageCount > 1"
+        v-model="page"
+        :length="pageCount"
+        :total-visible="3"
+        density="compact"
+        aria-label="上传任务分页"
+      />
+    </v-sheet>
   </v-sheet>
 </template>
-
-<style scoped>
-.upload-tab-window :deep(.v-window__container),
-.upload-tab-window :deep(.v-window-item) {
-  height: 100%;
-  min-height: 0;
-}
-</style>

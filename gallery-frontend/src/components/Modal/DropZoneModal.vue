@@ -121,7 +121,7 @@ function enqueueFilesForCurrentRoute(files: readonly File[]): void {
     return
   }
 
-  uploadStore.enqueueFiles(files, resolution.target, {
+  void uploadStore.enqueueFiles(files, resolution.target, {
     showSummaryPanel: resolution.showSummaryPanel
   })
 }

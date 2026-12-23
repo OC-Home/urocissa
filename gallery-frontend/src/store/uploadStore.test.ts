@@ -1,257 +1,152 @@
-import axios, { type AxiosProgressEvent, type AxiosResponse } from 'axios'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as api from '@/api/uploadTasks'
+import * as storage from '@/db/uploadFilesDb'
+import { session } from './session'
 import { useModalStore } from './modalStore'
 import { useUploadStore } from './uploadStore'
 
-interface Deferred<T> {
-  promise: Promise<T>
-  resolve: (value: T) => void
-  reject: (reason?: unknown) => void
+vi.mock('@/api/uploadTasks', () => ({
+  createUploadTask: vi.fn(),
+  readUploadQueue: vi.fn(),
+  readUploadTask: vi.fn(),
+  saveUploadConcurrency: vi.fn(),
+  sendUploadFile: vi.fn(),
+  setUploadTaskPaused: vi.fn()
+}))
+
+vi.mock('@/db/uploadFilesDb', () => ({
+  cacheUploadFiles: vi.fn(),
+  cachedUploadIndexes: vi.fn(),
+  readCachedUploadFile: vi.fn(),
+  removeCachedUploadFiles: vi.fn()
+}))
+
+function media(name: string): File {
+  return new File(['abcd'], name, { type: 'image/jpeg', lastModified: 1234 })
 }
 
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise
-    reject = rejectPromise
+function login(id: string) {
+  session.value = {
+    user: { id, username: id, displayName: id, enabled: true, lastLogin: null },
+    expiresAt: 86400, csrf: 'test'
+  }
+}
+
+function task(total: number, id = 'task-id'): api.UploadTask {
+  return { id, total, completed: 0, failed: 0, createdAt: 1, paused: false, albumIds: [], tags: [] }
+}
+
+function waitForAbort(signal: AbortSignal): Promise<void> {
+  return new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => { reject(new Error('paused')) }, { once: true })
   })
-  return { promise, resolve, reject }
 }
 
-function response(): AxiosResponse {
-  return {} as AxiosResponse
-}
+describe('account upload tasks', () => {
+  let store: ReturnType<typeof useUploadStore>
 
-function mediaFile(name: string, size = 8): File {
-  return new File([new Uint8Array(size)], name, {
-    type: name.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg',
-    lastModified: 1234
-  })
-}
-
-function uploadedFileName(call: unknown[]): string | undefined {
-  const body = call[1]
-  if (!(body instanceof FormData)) return undefined
-  const file = body.get('file')
-  return file instanceof File ? file.name : undefined
-}
-
-describe('upload queue store', () => {
   beforeEach(() => {
+    vi.resetAllMocks()
     setActivePinia(createPinia())
+    login('admin-a')
+    store = useUploadStore('mainId')
+    vi.mocked(api.readUploadQueue).mockResolvedValue({ tasks: [], concurrency: 3 })
+    vi.mocked(api.createUploadTask).mockImplementation(request => Promise.resolve({
+      ...task(request.files.length, request.id), albumIds: request.albumIds, tags: request.tags
+    }))
+    vi.mocked(api.setUploadTaskPaused).mockImplementation((id, paused) => Promise.resolve({ ...task(5, id), paused }))
+    vi.mocked(storage.cacheUploadFiles).mockResolvedValue(undefined)
+    vi.mocked(storage.removeCachedUploadFiles).mockResolvedValue(undefined)
+    vi.mocked(storage.cachedUploadIndexes).mockResolvedValue(new Set())
+    vi.mocked(storage.readCachedUploadFile).mockResolvedValue(undefined)
   })
 
   afterEach(() => {
-    vi.restoreAllMocks()
+    session.value = null
+    store.$dispose()
   })
 
-  it('uploads one file at a time in strict FIFO order', async () => {
-    const firstRequest = deferred<AxiosResponse>()
-    const post = vi
-      .spyOn(axios, 'post')
-      .mockImplementationOnce(() => firstRequest.promise)
-      .mockResolvedValue(response())
-    const store = useUploadStore('mainId')
+  it('accepts 2,200 files in one selection and dispatches only the configured number in order', async () => {
+    const sent = vi.mocked(api.sendUploadFile)
+    sent.mockImplementation((_id, _index, _file, signal) => waitForAbort(signal))
+    const files = Array.from({ length: 2200 }, (_, index) => media(`${index}.jpg`))
+    await store.enqueueFiles(files, { albums: [{ id: 'album' }], tags: [' example '] }, { showSummaryPanel: false })
 
-    store.enqueueFiles([mediaFile('first.jpg'), mediaFile('second.jpg')])
+    expect(api.createUploadTask).toHaveBeenCalledOnce()
+    const request = vi.mocked(api.createUploadTask).mock.calls[0]?.[0]
+    expect(request?.files).toHaveLength(2200)
+    expect(request?.files[2199]).toEqual({ name: '2199.jpg', size: 4, lastModified: 1234 })
+    expect(request?.albumIds).toEqual(['album'])
+    expect(request?.tags).toEqual(['example'])
+    expect(store.orderedTasks[0]?.total).toBe(2200)
+    expect(sent.mock.calls.map(([, index]) => index)).toEqual([0, 1, 2])
+    expect(useModalStore('mainId').showUploadModal).toBe(false)
 
-    await vi.waitFor(() => {
-      expect(post).toHaveBeenCalledTimes(1)
-    })
-    expect(uploadedFileName(post.mock.calls[0] ?? [])).toBe('first.jpg')
-    expect(store.items.map((item) => item.status)).toEqual(['uploading', 'pending'])
-
-    firstRequest.resolve(response())
-
-    await vi.waitFor(() => {
-      expect(post).toHaveBeenCalledTimes(2)
-    })
-    expect(uploadedFileName(post.mock.calls[1] ?? [])).toBe('second.jpg')
-    await vi.waitFor(() => {
-      expect(store.successItems).toHaveLength(2)
-    })
+    vi.mocked(api.saveUploadConcurrency).mockResolvedValue(20)
+    await store.changeConcurrency(20)
+    expect(api.saveUploadConcurrency).toHaveBeenCalledWith(20)
+    expect(sent).toHaveBeenCalledTimes(20)
+    expect(store.transfers.size).toBe(20)
   })
 
-  it('reports per-file progress and continues after an error', async () => {
-    const secondRequest = deferred<AxiosResponse>()
-    const post = vi
-      .spyOn(axios, 'post')
-      .mockRejectedValueOnce(new Error('first failed'))
-      .mockImplementationOnce((_url, _body, config) => {
-        config?.onUploadProgress?.({ loaded: 8, total: 8 } as AxiosProgressEvent)
-        return secondRequest.promise
-      })
-    const store = useUploadStore('mainId')
+  it('pauses all transfers in a task and starts no further files', async () => {
+    const sent = vi.mocked(api.sendUploadFile)
+    sent.mockImplementation((_id, _index, _file, signal) => waitForAbort(signal))
+    await store.enqueueFiles(Array.from({ length: 5 }, (_, index) => media(`${index}.jpg`)))
+    const id = store.orderedTasks[0]?.id ?? ''
+    expect(useModalStore('mainId').showUploadModal).toBe(true)
+    await store.pauseTask(id)
 
-    store.enqueueFiles([mediaFile('broken.jpg'), mediaFile('working.jpg')])
-
-    await vi.waitFor(() => {
-      expect(post).toHaveBeenCalledTimes(2)
-    })
-    expect(store.items[0]?.status).toBe('error')
-    expect(store.items[0]?.errorReason).toBe('first failed')
-    expect(store.items[1]?.status).toBe('processing')
-
-    secondRequest.resolve(response())
-    await vi.waitFor(() => {
-      expect(store.items[1]?.status).toBe('success')
-    })
-    expect(store.currentRunProgressPercent).toBe(100)
+    expect(api.setUploadTaskPaused).toHaveBeenCalledWith(id, true)
+    expect(sent.mock.calls.every(([, , , signal]) => signal.aborted)).toBe(true)
+    expect(sent).toHaveBeenCalledTimes(3)
+    expect(store.running.has(id)).toBe(false)
+    expect(store.orderedTasks[0]?.paused).toBe(true)
   })
 
-  it('cancels active and pending files without starting the pending request', async () => {
-    const post = vi.spyOn(axios, 'post').mockImplementation((_url, _body, config) => {
-      return new Promise<AxiosResponse>((_resolve, reject) => {
-        config?.signal?.addEventListener?.(
-          'abort',
-          () => {
-            reject(new Error('aborted'))
-          },
-          { once: true }
-        )
-      })
+  it('restores a paused task, skips completed files and retries after reselecting originals', async () => {
+    const saved = { ...task(3), completed: 1, paused: true }
+    const first = media('done.jpg')
+    const second = media('cached.jpg')
+    const third = media('missing.jpg')
+    const describe = ({ name, size, lastModified }: File) => ({ name, size, lastModified })
+    vi.mocked(api.readUploadQueue).mockResolvedValue({ tasks: [saved], concurrency: 5 })
+    vi.mocked(api.readUploadTask).mockResolvedValue({ task: saved, files: [
+      { ...describe(first), completed: true }, describe(second), describe(third)
+    ] })
+    vi.mocked(api.setUploadTaskPaused).mockResolvedValue({ ...saved, paused: false })
+    vi.mocked(storage.cachedUploadIndexes).mockResolvedValue(new Set([0, 1]))
+    vi.mocked(storage.readCachedUploadFile).mockResolvedValue(second)
+    vi.mocked(api.sendUploadFile).mockResolvedValue(undefined)
+
+    await store.loadQueue()
+    expect(store.concurrency).toBe(5)
+    await store.resumeTask(saved.id)
+    await vi.waitFor(() => { expect(store.running.has(saved.id)).toBe(false) })
+    expect(vi.mocked(api.sendUploadFile).mock.calls.map(([, index]) => index)).toEqual([1])
+    expect(store.missing.get(saved.id)).toBe(1)
+
+    vi.mocked(api.readUploadTask).mockResolvedValue({
+      task: { ...saved, completed: 2, paused: false },
+      files: [{ ...describe(first), completed: true }, { ...describe(second), completed: true }, describe(third)]
     })
-    const store = useUploadStore('mainId')
-
-    store.enqueueFiles([mediaFile('active.jpg'), mediaFile('queued.jpg')])
-    await vi.waitFor(() => {
-      expect(post).toHaveBeenCalledTimes(1)
-    })
-
-    const activeId = store.items[0]?.id
-    const queuedId = store.items[1]?.id
-    expect(activeId).toBeDefined()
-    expect(queuedId).toBeDefined()
-    if (activeId === undefined || queuedId === undefined) return
-
-    store.cancelItem(queuedId)
-    store.cancelItem(activeId)
-
-    await vi.waitFor(() => {
-      expect(store.currentRunIsComplete).toBe(true)
-    })
-    expect(store.items.map((item) => item.status)).toEqual(['canceled', 'canceled'])
-    expect(post).toHaveBeenCalledTimes(1)
+    await store.resumeTask(saved.id, [first, second, third])
+    await vi.waitFor(() => { expect(store.orderedTasks[0]?.completed).toBe(3) })
+    expect(vi.mocked(api.sendUploadFile).mock.calls.map(([, index]) => index)).toEqual([1, 2])
+    expect(store.missing.has(saved.id)).toBe(false)
   })
 
-  it('puts a retry at the end of the current FIFO queue', async () => {
-    const secondRequest = deferred<AxiosResponse>()
-    const post = vi
-      .spyOn(axios, 'post')
-      .mockRejectedValueOnce(new Error('retry me'))
-      .mockImplementationOnce(() => secondRequest.promise)
-      .mockResolvedValue(response())
-    const store = useUploadStore('mainId')
-
-    store.enqueueFiles([
-      mediaFile('first.jpg'),
-      mediaFile('second.jpg'),
-      mediaFile('third.jpg')
-    ])
-
-    await vi.waitFor(() => {
-      expect(post).toHaveBeenCalledTimes(2)
-    })
-    const failedId = store.items[0]?.id
-    expect(failedId).toBeDefined()
-    if (failedId === undefined) return
-    store.retryItem(failedId)
-
-    secondRequest.resolve(response())
-    await vi.waitFor(() => {
-      expect(post).toHaveBeenCalledTimes(4)
-    })
-
-    expect(post.mock.calls.map((call) => uploadedFileName(call))).toEqual([
-      'first.jpg',
-      'second.jpg',
-      'third.jpg',
-      'first.jpg'
-    ])
-  })
-
-  it('does not reveal the summary panel for upload-page enqueue or retry actions', async () => {
-    vi.spyOn(axios, 'post')
-      .mockRejectedValueOnce(new Error('retry silently'))
-      .mockResolvedValue(response())
-    const store = useUploadStore('mainId')
-    const modalStore = useModalStore('mainId')
-    const silentSummary = { showSummaryPanel: false }
-
-    store.enqueueFiles([mediaFile('page-upload.jpg')], undefined, silentSummary)
-    expect(modalStore.showUploadModal).toBe(false)
-
-    await vi.waitFor(() => {
-      expect(store.issueItems).toHaveLength(1)
-    })
-    const failedId = store.issueItems[0]?.id
-    expect(failedId).toBeDefined()
-    if (failedId === undefined) return
-
-    store.retryItem(failedId, silentSummary)
-    expect(modalStore.showUploadModal).toBe(false)
-
-    await vi.waitFor(() => {
-      expect(store.successItems).toHaveLength(1)
-    })
-
-    store.enqueueFiles([mediaFile('home-drop.jpg')])
-    expect(modalStore.showUploadModal).toBe(true)
-  })
-
-  it('captures multiple album/tag presets, share context, and rejects unsupported files', async () => {
-    const post = vi.spyOn(axios, 'post').mockResolvedValue(response())
-    const store = useUploadStore('mainId')
-    const target = {
-      albums: [
-        { id: 'album one', name: 'Holiday' },
-        { id: 'album-two', name: 'Family' }
-      ],
-      tags: ['summer', 'favorite']
-    }
-
-    store.enqueueFiles([mediaFile('photo.jpg')], target)
-    store.enqueueFiles([mediaFile('shared.jpg')], {
-      albums: [{ id: 'shared-album', name: 'Shared' }],
-      share: {
-        albumId: 'shared-album',
-        shareId: 'share-id',
-        password: 'secret'
-      }
-    })
-    store.enqueueFiles([mediaFile('notes.txt')])
-    target.albums.push({ id: 'late-album', name: 'Too late' })
-    target.tags.push('too-late')
-
-    await vi.waitFor(() => {
-      expect(store.successItems).toHaveLength(2)
-    })
-    expect(post).toHaveBeenCalledTimes(2)
-
-    const presetUrl = new URL(String(post.mock.calls[0]?.[0]), 'https://example.test')
-    expect(JSON.parse(presetUrl.searchParams.get('presigned_album_ids_opt') ?? '[]')).toEqual([
-      'album one',
-      'album-two'
-    ])
-    expect(JSON.parse(presetUrl.searchParams.get('presigned_tags_opt') ?? '[]')).toEqual([
-      'summer',
-      'favorite'
-    ])
-    expect(post.mock.calls[1]?.[0]).toBe(
-      '/upload?presigned_album_id_opt=shared-album'
-    )
-    expect(post.mock.calls[1]?.[2]?.headers).toMatchObject({
-      'x-album-id': 'shared-album',
-      'x-share-id': 'share-id',
-      'x-share-password': 'secret'
-    })
-    expect(store.issueItems).toHaveLength(1)
-    expect(store.issueItems[0]?.errorReason).toBe('不支持的文件格式')
-
-    store.clearCompleted()
-    store.clearIssues()
-    expect(store.items).toHaveLength(0)
+  it('clears the previous account queue and aborts its requests when the session changes', async () => {
+    const sent = vi.mocked(api.sendUploadFile)
+    sent.mockImplementation((_id, _index, _file, signal) => waitForAbort(signal))
+    await store.enqueueFiles([media('admin-a.jpg')])
+    expect(store.transfers.size).toBe(1)
+    login('admin-b')
+    expect(sent.mock.calls[0]?.[3].aborted).toBe(true)
+    expect(store.orderedTasks).toHaveLength(0)
+    expect(store.details.size).toBe(0)
+    await store.loadQueue()
+    expect(store.orderedTasks).toHaveLength(0)
   })
 })

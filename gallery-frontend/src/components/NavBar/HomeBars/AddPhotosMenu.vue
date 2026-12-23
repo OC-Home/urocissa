@@ -13,19 +13,15 @@ const { smAndDown } = useDisplay()
 const uploadStore = useUploadStore('mainId')
 const config = useConfigStore('mainId')
 const modal = useModalStore('mainId')
-const showUploadProgress = computed(
-  () => uploadStore.currentRunTotalCount > 0 && uploadStore.hasActiveWork
-)
-const showCompletedUploadError = computed(
-  () => uploadStore.currentRunIsComplete && uploadStore.currentRunErrorCount > 0
+const showUploadProgress = computed(() => uploadStore.hasActiveWork)
+const showCompletedUploadError = computed(() =>
+  !uploadStore.hasActiveWork && (uploadStore.summaryTask?.failed ?? 0) > 0
 )
 const uploadProgress = computed(() => {
-  const percent = uploadStore.currentRunProgressPercent
-  return uploadStore.hasActiveWork && percent >= 100 ? 99 : percent
+  const task = uploadStore.summaryTask
+  return task === undefined ? 0 : uploadStore.progress(task)
 })
-const uploadProgressColor = computed(() =>
-  uploadStore.currentRunErrorCount > 0 ? 'error' : 'primary'
-)
+const uploadProgressColor = computed(() => showCompletedUploadError.value ? 'error' : 'primary')
 
 async function createAlbum() {
   const id = await createEmptyAlbum()
